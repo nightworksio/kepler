@@ -123,7 +123,7 @@ impl Error for InvalidEndpoint {}
 /// A path template, e.g. `/channels/{id}/messages`.
 ///
 /// It starts with `/`, holds no whitespace, no query (`?`) and no fragment
-/// (`#`), no backslash and no control character, and no segment is `.` or
+/// (`#`), no backslash, no `%` and no control character, and no segment is `.` or
 /// `..`: a probe joins the template to its surface's base, and a dot segment
 /// would climb out of that base's path. Each parameter is written `{name}`, where the name is an ASCII
 /// letter or `_` followed by ASCII letters, digits and `_`. Braces do not
@@ -134,9 +134,9 @@ pub struct PathTemplate(String);
 
 impl PathTemplate {
     /// The pattern of a template's schema. It holds the outline (a leading
-    /// `/`, no whitespace, `?`, `#`, backslash or control character, and no
+    /// `/`, no whitespace, `?`, `#`, backslash, `%` or control character, and no
     /// `.` or `..` segment); the parameters are checked in code.
-    pub const PATTERN: &'static str = r"^/(?:[^\s?#/\\\x00-\x1F\x7F.][^\s?#/\\\x00-\x1F\x7F]*|\.[^\s?#/\\\x00-\x1F\x7F.][^\s?#/\\\x00-\x1F\x7F]*|\.\.[^\s?#/\\\x00-\x1F\x7F]+)?(?:/(?:[^\s?#/\\\x00-\x1F\x7F.][^\s?#/\\\x00-\x1F\x7F]*|\.[^\s?#/\\\x00-\x1F\x7F.][^\s?#/\\\x00-\x1F\x7F]*|\.\.[^\s?#/\\\x00-\x1F\x7F]+)?)*$";
+    pub const PATTERN: &'static str = r"^/(?:[^\s?#/\\%\x00-\x1F\x7F.][^\s?#/\\%\x00-\x1F\x7F]*|\.[^\s?#/\\%\x00-\x1F\x7F.][^\s?#/\\%\x00-\x1F\x7F]*|\.\.[^\s?#/\\%\x00-\x1F\x7F]+)?(?:/(?:[^\s?#/\\%\x00-\x1F\x7F.][^\s?#/\\%\x00-\x1F\x7F]*|\.[^\s?#/\\%\x00-\x1F\x7F.][^\s?#/\\%\x00-\x1F\x7F]*|\.\.[^\s?#/\\%\x00-\x1F\x7F]+)?)*$";
 
     /// A template, checked.
     ///
@@ -179,6 +179,12 @@ fn check_template(text: &str) -> Result<(), &'static str> {
     }
     if text.chars().any(|c| c == '\\' || c.is_control()) {
         return Err("a path template holds no backslash and no control character");
+    }
+    // A URL reads `%2e` as `.`, so `/%2e%2e/` climbs out of the base as
+    // `/../` would. A value that needs encoding is a parameter, never part
+    // of the template, so no `%` is taken at all.
+    if text.contains('%') {
+        return Err("a path template holds no `%`; an encoded value is a parameter");
     }
     if text
         .split('/')
@@ -272,7 +278,7 @@ pub struct Endpoint {
 
 impl Endpoint {
     /// The pattern of an endpoint's schema.
-    pub const PATTERN: &'static str = r"^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) /(?:[^\s?#/\\\x00-\x1F\x7F.][^\s?#/\\\x00-\x1F\x7F]*|\.[^\s?#/\\\x00-\x1F\x7F.][^\s?#/\\\x00-\x1F\x7F]*|\.\.[^\s?#/\\\x00-\x1F\x7F]+)?(?:/(?:[^\s?#/\\\x00-\x1F\x7F.][^\s?#/\\\x00-\x1F\x7F]*|\.[^\s?#/\\\x00-\x1F\x7F.][^\s?#/\\\x00-\x1F\x7F]*|\.\.[^\s?#/\\\x00-\x1F\x7F]+)?)*$";
+    pub const PATTERN: &'static str = r"^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) /(?:[^\s?#/\\%\x00-\x1F\x7F.][^\s?#/\\%\x00-\x1F\x7F]*|\.[^\s?#/\\%\x00-\x1F\x7F.][^\s?#/\\%\x00-\x1F\x7F]*|\.\.[^\s?#/\\%\x00-\x1F\x7F]+)?(?:/(?:[^\s?#/\\%\x00-\x1F\x7F.][^\s?#/\\%\x00-\x1F\x7F]*|\.[^\s?#/\\%\x00-\x1F\x7F.][^\s?#/\\%\x00-\x1F\x7F]*|\.\.[^\s?#/\\%\x00-\x1F\x7F]+)?)*$";
 
     /// An endpoint of `method` at `path`.
     #[must_use]
@@ -438,6 +444,10 @@ mod tests {
             ("GET /a\\b", "no backslash"),
             ("GET /a\u{0}b", "no backslash and no control"),
             ("GET /a\u{7f}", "no backslash and no control"),
+            ("GET /a/%2e%2e/b", "no `%`"),
+            ("GET /a/%2E%2e", "no `%`"),
+            ("GET /a/.%2e", "no `%`"),
+            ("GET /100%", "no `%`"),
             ("GET /{id", "not closed"),
             ("GET /id}", "closes no parameter"),
             ("GET /{a{b}}", "do not nest"),
@@ -476,6 +486,9 @@ mod tests {
             "/a b",
             "/a?b",
             "/a#b",
+            "/a/%2e%2e/b",
+            "/a/.%2E",
+            "/100%",
             "a",
         ] {
             assert_eq!(
