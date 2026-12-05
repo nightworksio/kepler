@@ -335,10 +335,13 @@ mod tests {
         assert_eq!(
             refused(Document::Shape, &shape),
             [
-                "#/endpoint does not match \"^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) /[^\\\\s?#]*$\"",
-                "#/schema/properties/id/type matches 0 of the anyOf alternatives",
-                "#/schema/required/1 repeats an item",
-                "#/schema/x-kepler/seen is number",
+                format!(
+                    "#/endpoint does not match {}",
+                    serde_json::to_string(crate::Endpoint::PATTERN).unwrap()
+                ),
+                "#/schema/properties/id/type matches 0 of the anyOf alternatives".to_owned(),
+                "#/schema/required/1 repeats an item".to_owned(),
+                "#/schema/x-kepler/seen is number".to_owned(),
             ]
         );
 
