@@ -818,3 +818,205 @@ fn rotation_names_what_it_does_not_recognise_and_removes_nothing_of_it() {
         "{refused}"
     );
 }
+
+// Secrets an escape hides from a file's text.
+
+#[test]
+fn a_cassette_whose_text_escapes_a_known_secret_is_refused() {
+    // JSON writes `"` and `\` escaped, so the text never shows the secret
+    // as it is. The gate did not know it; the store does.
+    let quoted = "kepler\"fake\\secret-2c7d";
+    let directory = tempfile::tempdir().unwrap();
+    let store = Store::open(directory.path().join(".kepler"), FakeClock::default())
+        .unwrap()
+        .knowing([Secret::new(quoted)])
+        .unwrap();
+    let recorded = cassette(&format!("note: {quoted}"), "2026-12-05T05:00:01Z", None);
+    let scrubbed = Scrubbed::gate(&Scrub::default(), &recorded).unwrap();
+    let text = scrubbed.cassette().to_json().unwrap();
+    assert!(!text.contains(quoted), "the text escapes it");
+    let run = store.start(run_id("r1"));
+    let refused = store.write_cassette(&run, &vendor("mollie"), scrubbed);
+    assert!(
+        matches!(refused, Err(StoreError::Leak { .. })),
+        "{refused:?}"
+    );
+    assert!(
+        !directory.path().join(".kepler").exists(),
+        "nothing was written"
+    );
+}
+
+#[test]
+fn templates_whose_toml_escapes_a_known_secret_are_refused() {
+    // TOML writes a control character escaped.
+    let hidden = "kepler\u{1}fake-secret-9b4e";
+    let directory = tempfile::tempdir().unwrap();
+    let store = Store::open(directory.path().join(".kepler"), FakeClock::default())
+        .unwrap()
+        .knowing([Secret::new(hidden)])
+        .unwrap();
+    let mut templates = Templates::default();
+    templates.insert(
+        vendor("mollie"),
+        PathTemplate::new(format!("/keys/{hidden}")).unwrap(),
+    );
+    let text = toml::to_string_pretty(&templates).unwrap();
+    assert!(!text.contains(hidden), "the text escapes it: {text}");
+    let refused = store.write_templates(&templates);
+    assert!(
+        matches!(refused, Err(StoreError::Leak { .. })),
+        "{refused:?}"
+    );
+    assert!(
+        !directory.path().join(".kepler").exists(),
+        "nothing was written"
+    );
+}
+
+// Symbolic links: nothing is written or removed through one.
+
+#[cfg(unix)]
+mod links {
+    use std::os::unix::fs::symlink;
+
+    use super::*;
+
+    /// Every file under `directory`, as paths from it, sorted.
+    fn files_in(directory: &Path) -> Vec<String> {
+        let mut found = Vec::new();
+        let mut pending = vec![directory.to_path_buf()];
+        while let Some(next) = pending.pop() {
+            for entry in std::fs::read_dir(&next).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    pending.push(path);
+                } else {
+                    let relative = path.strip_prefix(directory).unwrap();
+                    found.push(relative.to_string_lossy().into_owned());
+                }
+            }
+        }
+        found.sort();
+        found
+    }
+
+    fn put(path: &Path, text: &str) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        File::create(path)
+            .unwrap()
+            .write_all(text.as_bytes())
+            .unwrap();
+    }
+
+    #[test]
+    fn a_write_through_a_linked_directory_is_refused() {
+        let fixture = fixture();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(fixture.root()).unwrap();
+        symlink(outside.path(), fixture.root().join("specs")).unwrap();
+        let version = SpecVersion::new("v1").unwrap();
+        let refused = fixture
+            .store
+            .write_spec(&vendor("mollie"), &version, &json!({}))
+            .unwrap_err();
+        let StoreError::Link { path } = &refused else {
+            panic!("{refused}");
+        };
+        assert_eq!(path.to_string(), "specs");
+        assert_eq!(
+            refused.to_string(),
+            "specs is a symbolic link, and the store writes and removes nothing through one; replace it with the directory or file itself"
+        );
+        assert_eq!(files_in(outside.path()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_write_over_a_linked_file_is_refused() {
+        let fixture = fixture();
+        let outside = tempfile::tempdir().unwrap();
+        let target = outside.path().join("mine.json");
+        put(&target, "mine\n");
+        std::fs::create_dir_all(fixture.root()).unwrap();
+        symlink(&target, fixture.root().join("findings.json")).unwrap();
+        let refused = fixture.store.write_findings(&Findings::default());
+        assert!(
+            matches!(refused, Err(StoreError::Link { .. })),
+            "{refused:?}"
+        );
+        assert_eq!(fixture.bytes("findings.json").as_deref(), Some("mine\n"));
+    }
+
+    #[test]
+    fn a_store_whose_root_is_a_link_is_refused() {
+        let directory = tempfile::tempdir().unwrap();
+        let real = directory.path().join("real");
+        std::fs::create_dir_all(&real).unwrap();
+        let root = directory.path().join(".kepler");
+        symlink(&real, &root).unwrap();
+        let store = Store::open(&root, FakeClock::default()).unwrap();
+        let refused = store.write_findings(&Findings::default()).unwrap_err();
+        assert!(
+            refused
+                .to_string()
+                .starts_with("the store's root is a symbolic link"),
+            "{refused}"
+        );
+        assert_eq!(files_in(&real), Vec::<String>::new());
+        assert!(matches!(store.rotate(), Err(StoreError::Link { .. })));
+    }
+
+    #[test]
+    fn rotation_removes_nothing_through_a_linked_month() {
+        let fixture = fixture();
+        let outside = tempfile::tempdir().unwrap();
+        put(&outside.path().join("keep.json"), "{}");
+        std::fs::create_dir_all(fixture.root().join("cassettes/mollie")).unwrap();
+        symlink(
+            outside.path(),
+            fixture.root().join("cassettes/mollie/2026-01"),
+        )
+        .unwrap();
+        let refused = fixture.store.rotate().unwrap_err();
+        let StoreError::Link { path } = &refused else {
+            panic!("{refused}");
+        };
+        assert_eq!(path.to_string(), "cassettes/mollie/2026-01");
+        assert_eq!(files_in(outside.path()), ["keep.json"]);
+    }
+
+    #[test]
+    fn rotation_removes_nothing_through_a_linked_cassettes_directory() {
+        let fixture = fixture();
+        let outside = tempfile::tempdir().unwrap();
+        put(&outside.path().join("mollie/2026-01/old.json"), "{}");
+        std::fs::create_dir_all(fixture.root()).unwrap();
+        symlink(outside.path(), fixture.root().join("cassettes")).unwrap();
+        let refused = fixture.store.rotate().unwrap_err();
+        assert!(
+            matches!(&refused, StoreError::Link { path } if path.to_string() == "cassettes"),
+            "{refused}"
+        );
+        assert_eq!(files_in(outside.path()), ["mollie/2026-01/old.json"]);
+    }
+
+    #[test]
+    fn rotation_does_not_remove_a_linked_file_or_what_it_points_to() {
+        let fixture = fixture();
+        let outside = tempfile::tempdir().unwrap();
+        let target = outside.path().join("keep.json");
+        put(&target, "{}");
+        record_in(&fixture, "2026-01-15T00:00:00Z", "old");
+        symlink(
+            &target,
+            fixture.root().join("cassettes/mollie/2026-01/linked.json"),
+        )
+        .unwrap();
+        let refused = fixture.store.rotate().unwrap_err();
+        assert!(
+            matches!(&refused, StoreError::Link { path } if path.to_string() == "cassettes/mollie/2026-01/linked.json"),
+            "{refused}"
+        );
+        assert_eq!(files_in(outside.path()), ["keep.json"]);
+    }
+}

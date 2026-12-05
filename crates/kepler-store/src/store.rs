@@ -195,7 +195,13 @@ impl<C: Clock> Store<C> {
             path: path.clone(),
             why: error.to_string(),
         })?;
-        self.write_text(&path, &text)?;
+        // The file as a reader takes it, so a secret its text escapes is
+        // looked for as well.
+        let value: Value = serde_json::from_str(&text).map_err(|error| StoreError::Invalid {
+            path: path.clone(),
+            why: error.to_string(),
+        })?;
+        self.put_json(&path, &value, &text)?;
         Ok(path)
     }
 
@@ -250,13 +256,19 @@ impl<C: Clock> Store<C> {
     /// [`Month::oldest_kept`] by the clock, and hands back the month
     /// directories it removed, in order. SPEC 3.8: keep 3 months.
     ///
+    /// It removes nothing through a symbolic link: not under a root, a
+    /// `cassettes`, a vendor's or a month's directory that is one, and no
+    /// file that is one.
+    ///
     /// # Errors
     ///
-    /// When a directory cannot be read or removed, or holds what the store
-    /// does not write; what was removed before stays removed.
+    /// [`StoreError::Link`] where a link is on the way, and when a directory
+    /// cannot be read or removed, or holds what the store does not write;
+    /// what was removed before stays removed.
     pub fn rotate(&self) -> Result<Vec<StorePath>, StoreError> {
         let oldest = Month::oldest_kept(self.clock.now());
         let mut removed = Vec::new();
+        self.unlinked(&layout::cassettes())?;
         for vendor in self.entries(&layout::cassettes())? {
             let directory = layout::cassettes().join(&vendor.name);
             if !vendor.directory || VendorId::new(&vendor.name).is_err() {
@@ -270,12 +282,14 @@ impl<C: Clock> Store<C> {
                     continue;
                 }
                 // Every file, a temp file a crash left among them.
-                let files = disk::every_entry(&path.under(&self.root)).map_err(io(&path))?;
+                let directory = self.unlinked(&path)?;
+                let files = disk::every_entry(&directory).map_err(io(&path))?;
                 for file in files {
                     let file = path.join(&file.name);
-                    disk::remove_file(&file.under(&self.root)).map_err(io(&file))?;
+                    let on_disk = self.unlinked(&file)?;
+                    disk::remove_file(&on_disk).map_err(io(&file))?;
                 }
-                disk::remove_directory(&path.under(&self.root)).map_err(io(&path))?;
+                disk::remove_directory(&self.unlinked(&path)?).map_err(io(&path))?;
                 removed.push(path);
             }
         }
@@ -401,7 +415,7 @@ impl<C: Clock> Store<C> {
                 path: path.clone(),
                 why: error.to_string(),
             })?;
-        self.write_text(&path, &text)?;
+        self.put_toml(&path, &text)?;
         Ok(path)
     }
 
@@ -493,6 +507,11 @@ impl<C: Clock> Store<C> {
     }
 
     // The disk, through the guard.
+    //
+    // A file reaches the disk through `put_json` or `put_toml`, which look
+    // for a known secret in what a reader of the file takes (its strings and
+    // keys, where an escape may hide one from its text) and then hand it to
+    // `put`, which looks in its text and writes it where no link leads.
 
     /// Writes `value` as JSON in the store's one form.
     fn write_json<T: Serialize + ?Sized>(
@@ -504,19 +523,52 @@ impl<C: Clock> Store<C> {
             path: path.clone(),
             why: error.to_string(),
         })?;
+        self.put_json(path, &value, &render::json(&value))
+    }
+
+    /// Writes `text`, which is `value` written as JSON.
+    fn put_json(&self, path: &StorePath, value: &Value, text: &str) -> Result<(), StoreError> {
+        if self.guard.finds_in(value) {
+            return Err(StoreError::Leak { path: path.clone() });
+        }
+        self.put(path, text)
+    }
+
+    /// Writes `text`, which is TOML, read back first so each of its strings
+    /// and keys is looked through as a reader takes it.
+    fn put_toml(&self, path: &StorePath, text: &str) -> Result<(), StoreError> {
+        let invalid = |why: String| StoreError::Invalid {
+            path: path.clone(),
+            why,
+        };
+        let table: toml::Table =
+            toml::from_str(text).map_err(|error| invalid(error.message().to_owned()))?;
+        let value = serde_json::to_value(&table).map_err(|error| invalid(error.to_string()))?;
         if self.guard.finds_in(&value) {
             return Err(StoreError::Leak { path: path.clone() });
         }
-        self.write_text(path, &render::json(&value))
+        self.put(path, text)
     }
 
-    /// Writes `text`, unless it holds a secret the store knows. Every byte
-    /// the store writes goes through here.
-    fn write_text(&self, path: &StorePath, text: &str) -> Result<(), StoreError> {
+    /// Writes `text`, unless it holds a secret the store knows or a symbolic
+    /// link is on the way. Only `put_json` and `put_toml` call it.
+    fn put(&self, path: &StorePath, text: &str) -> Result<(), StoreError> {
         if self.guard.finds(text) {
             return Err(StoreError::Leak { path: path.clone() });
         }
-        disk::write(&path.under(&self.root), text.as_bytes()).map_err(io(path))
+        disk::write(&self.unlinked(path)?, text.as_bytes()).map_err(io(path))
+    }
+
+    /// Where `path` is on the disk, unless the root or a file or directory
+    /// on the way to it is a symbolic link. See `disk::first_link` for the
+    /// window between this look and the use.
+    fn unlinked(&self, path: &StorePath) -> Result<PathBuf, StoreError> {
+        match disk::first_link(&self.root, path.segments()).map_err(io(path))? {
+            Some(depth) => Err(StoreError::Link {
+                path: path.prefix(depth),
+            }),
+            None => Ok(path.under(&self.root)),
+        }
     }
 
     fn read_text(&self, path: &StorePath) -> Result<Option<String>, StoreError> {
@@ -556,6 +608,7 @@ impl<C: Clock> Store<C> {
         let mut months = Vec::new();
         for entry in self.entries(directory)? {
             let path = directory.join(&entry.name);
+            self.unlinked(&path)?;
             let Some(month) = Month::parse(&entry.name).filter(|_| entry.directory) else {
                 return Err(StoreError::Invalid {
                     path,

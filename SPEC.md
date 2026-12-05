@@ -445,8 +445,12 @@ types hold no floats at all: every statistic is an integer count.
   starting with a letter or digit.
 - **Nothing unscrubbed.** A cassette is written only after the leak gate has
   passed it. Every file is checked for each secret the run knows before it is
-  written, and refused whole if one is found. A run's error messages are
-  scrubbed by `lunarlight-redact` first.
+  written, and refused whole if one is found, in its text and in its strings
+  and keys as a reader takes them, so an escape hides none. A run's error
+  messages are scrubbed by `lunarlight-redact` first.
+- **No symbolic links.** Nothing is written or removed where the store's root,
+  or any file or directory on the way under it, is a symbolic link, so a link
+  committed into `.kepler/` cannot send a write or a rotation outside it.
 
 A run record holds the run's id, its start and end, each probe made (vendor,
 surface, endpoint, status), each signal source read and how many signals it

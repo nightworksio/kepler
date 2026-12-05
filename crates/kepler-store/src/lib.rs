@@ -14,7 +14,10 @@
 //! - **No secret is in it** (rule 1). A cassette is written only as a
 //!   [`Scrubbed`], which only `lunarlight-cassette`'s scrub and leak gate
 //!   make, and every file, a cassette included, is refused whole where a
-//!   secret the store was told of is in it.
+//!   secret the store was told of is in it, in its text or in its strings
+//!   as a reader takes them.
+//! - **It is inside the store.** Nothing is written or removed where the
+//!   root, or anything on the way under it, is a symbolic link.
 //!
 //! This crate reaches the disk, which no other crate of the workspace does:
 //! its row in `crates/kepler-arch/src/table.rs` lifts the bans on opening a

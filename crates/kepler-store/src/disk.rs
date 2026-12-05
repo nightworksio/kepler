@@ -145,6 +145,36 @@ pub(crate) fn every_entry(directory: &Path) -> io::Result<Vec<Entry>> {
     Ok(found)
 }
 
+/// How deep under `root` the first symbolic link on the way to `segments`
+/// is: 0 for `root` itself, 1 for its entry `segments[0]`, and so on.
+/// Nothing where there is none. Each step is read without following it,
+/// and the walk stops at the first step that does not exist, since what is
+/// made below it is made by the store, as a directory.
+///
+/// A link made between this walk and the write or the removal it guards is
+/// not seen. That window is accepted: Kepler is a command run in a checkout,
+/// and what it defends against is a link committed to the repository, which
+/// is there before the run starts.
+pub(crate) fn first_link<'a>(
+    root: &Path,
+    segments: impl IntoIterator<Item = &'a str>,
+) -> io::Result<Option<usize>> {
+    let mut path = root.to_path_buf();
+    let steps = std::iter::once(None).chain(segments.into_iter().map(Some));
+    for (depth, segment) in steps.enumerate() {
+        if let Some(segment) = segment {
+            path.push(segment);
+        }
+        match fs::symlink_metadata(&path) {
+            Ok(metadata) if metadata.file_type().is_symlink() => return Ok(Some(depth)),
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(None)
+}
+
 /// Removes the file at `path`.
 pub(crate) fn remove_file(path: &Path) -> io::Result<()> {
     fs::remove_file(path)
@@ -255,6 +285,28 @@ mod tests {
             .collect();
         assert_eq!(listed, [("a.json", false), ("b.json", false), ("c", true)]);
         assert_eq!(entries(&root.path().join("absent")).unwrap(), Vec::new());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_first_link_on_the_way_is_found_by_its_depth() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        fs::create_dir_all(root.path().join("real/deeper")).unwrap();
+        std::os::unix::fs::symlink(outside.path(), root.path().join("real/link")).unwrap();
+        assert_eq!(
+            first_link(root.path(), ["real", "deeper", "x"]).unwrap(),
+            None
+        );
+        assert_eq!(first_link(root.path(), ["absent", "x"]).unwrap(), None);
+        assert_eq!(
+            first_link(root.path(), ["real", "link", "x"]).unwrap(),
+            Some(2)
+        );
+        assert_eq!(first_link(root.path(), ["real", "link"]).unwrap(), Some(2));
+        let linked_root = root.path().join("root-link");
+        std::os::unix::fs::symlink(root.path().join("real"), &linked_root).unwrap();
+        assert_eq!(first_link(&linked_root, ["deeper"]).unwrap(), Some(0));
     }
 
     #[test]

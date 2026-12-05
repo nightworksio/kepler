@@ -34,6 +34,15 @@ pub enum StoreError {
         /// The file that was not written.
         path: StorePath,
     },
+    /// A symbolic link is on the way to a file the store would write or
+    /// remove: the store's root itself, or a file or directory under it. A
+    /// link committed to a repository would send a write, or rotation's
+    /// removals, outside the store, so nothing is written or removed
+    /// through one.
+    Link {
+        /// The link, from the store's root; no segment at all for the root.
+        path: StorePath,
+    },
     /// Two endpoints whose templates differ only in the case of a letter
     /// have one directory on a file system that ignores case, and the shape
     /// there is the other's.
@@ -64,6 +73,13 @@ impl fmt::Display for StoreError {
                 f,
                 "{path} was not written: it would hold a secret this run knows; the secret reached it without being scrubbed, which is a fault to report"
             ),
+            Self::Link { path } if path.segments().next().is_none() => f.write_str(
+                "the store's root is a symbolic link, and the store writes and removes nothing through one; name the directory it points to as the store",
+            ),
+            Self::Link { path } => write!(
+                f,
+                "{path} is a symbolic link, and the store writes and removes nothing through one; replace it with the directory or file itself"
+            ),
             Self::Collision { path, held, wanted } => write!(
                 f,
                 "{path} holds the shape of `{held}`, and `{wanted}` would take its place on a file system that ignores case; give one of them another template in kepler.toml"
@@ -80,7 +96,10 @@ impl std::error::Error for StoreError {
             Self::Io { source, .. } => Some(source),
             Self::TooLong(too_long) => Some(too_long),
             Self::Rules(error) => Some(error),
-            Self::Invalid { .. } | Self::Leak { .. } | Self::Collision { .. } => None,
+            Self::Invalid { .. }
+            | Self::Leak { .. }
+            | Self::Link { .. }
+            | Self::Collision { .. } => None,
         }
     }
 }

@@ -45,6 +45,11 @@ impl StorePath {
         Self(segments.iter().map(|&segment| segment.to_owned()).collect())
     }
 
+    /// The path of its first `count` segments.
+    pub(crate) fn prefix(&self, count: usize) -> Self {
+        Self(self.0.iter().take(count).cloned().collect())
+    }
+
     /// The same path, one segment deeper.
     pub(crate) fn join(&self, segment: &str) -> Self {
         let mut segments = self.0.clone();
