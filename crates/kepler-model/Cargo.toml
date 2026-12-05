@@ -1,0 +1,13 @@
+[package]
+name = "kepler-model"
+description = "Kepler's vocabulary: vendors, surfaces, endpoints, shapes, drifts, signals, findings and consumers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

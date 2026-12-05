@@ -1,0 +1,20 @@
+# Link checking, for `just links`. It asks the network, so it is not part of
+# `just ci`.
+
+# Hidden files are read, so the decision records under `.docs` are checked.
+hidden = true
+exclude_path = [".git", ".claude", "target"]
+
+exclude_loopback = true
+# The README links Lunarlight by its sibling checkout, which only exists on a
+# developer's machine.
+exclude = ['^file://.*/lunarlight/?$']
+max_retries = 3
+retry_wait_time = 3
+
+# What is not a broken link:
+#   206  a partial response: the host answered, in pieces
+#   429  the host asking to be asked less often
+#   5xx  the host is unwell, which says nothing about whether the link is wrong
+# A link that is wrong answers 404 or 410, and those still fail.
+accept = ["200", "206", "429", "500..=599"]

@@ -179,6 +179,12 @@ crates/
 The core (`model`, `shapes`, the diff in `signals`) has no runtime and
 builds for wasm32, so a Workers deployment stays possible later.
 
+The crates are layered, and a crate names only crates of lower layers:
+`model` ← `shapes`, `config`, `store` ← `capture`, `signals` ← `act`,
+`export` ← `cli`. `kepler-arch` is tooling outside the layers. Its table
+(`crates/kepler-arch/src/table.rs`) is the code form of this paragraph, and
+the two change together.
+
 ### 3.3 `kepler.toml`
 
 ```toml

@@ -1,7 +1,13 @@
+# Local agent installs (copied from agents/, see AGENTS.md) and tool state.
+/.claude/
+
 /target/
 /fuzz/target/
 /fuzz/corpus/
 /fuzz/artifacts/
 /mutants.out*/
+/lcov.info
+/coverage.txt
+node_modules/
+__pycache__/
 .DS_Store
-/.claude/

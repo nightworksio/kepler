@@ -1,0 +1,9 @@
+# The toolchain every gate runs on, pinned so that a new lint arrives in a
+# commit and not on a date. The oldest toolchain the workspace promises is
+# `rust-version` in Cargo.toml, and `just msrv` checks the workspace on it.
+[toolchain]
+channel = "1.99.1"
+components = ["rustfmt", "clippy", "llvm-tools-preview"]
+# The core (`kepler-model`, `kepler-shapes`) builds for both (SPEC 3.2,
+# AGENTS.md rule 4).
+targets = ["wasm32-unknown-unknown", "wasm32-wasip2"]
