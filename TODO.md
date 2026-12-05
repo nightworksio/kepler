@@ -12,16 +12,16 @@ dependencies on `../lunarlight` and say so in the PR.
 
 ## S0 — Skeleton (agent: `kepler-architect`)
 
-- [ ] **S0.1** Workspace (edition 2024, MSRV 1.95, `publish = false`, deps
+- [x] **S0.1** Workspace (edition 2024, MSRV 1.95, `publish = false`, deps
       only in `[workspace.dependencies]`). Hygiene files copied from
       `nightworksio/herald`. A `justfile` (`ci`, `test`, `fuzz`, `e2e`).
       `LICENSE` = "All rights reserved, NightWorksIO"; the repository is public.
-- [ ] **S0.2** Empty crates per SPEC §3.2. `kepler-arch` tests: layering
+- [x] **S0.2** Empty crates per SPEC §3.2. `kepler-arch` tests: layering
       (model ← shapes/config/store ← capture/signals ← act/export ← cli), no
       runtime in model/shapes, the Lunarlight code rules (no unsafe/unwrap/allow).
-- [ ] **S0.3** CI (fmt, clippy, nextest, wasm32 build of model + shapes, deny,
+- [x] **S0.3** CI (fmt, clippy, nextest, wasm32 build of model + shapes, deny,
       typos, arch). Actions pinned by SHA.
-- [ ] **S0.4** ADRs: 0001 repository as database, 0002 everything scrubbed
+- [x] **S0.4** ADRs: 0001 repository as database, 0002 everything scrubbed
       before disk, 0003 read-only probes, 0004 built on Lunarlight.
 
 ## S1 — Model, config, store (agent: `kepler-core`)
