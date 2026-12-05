@@ -138,6 +138,10 @@ Source public, all rights reserved, for now. It is built on Lunarlight
 | Format change (date format, id length) | **risky** |
 | Rate-limit headers changed | **info** |
 
+Each row is one `DriftKind` in `kepler-model`, except "became nullable or
+optional", which is two (`became_nullable`, `became_optional`): a shape keeps
+absent and null apart (3.5), and a consumer may handle one and not the other.
+
 Signals: `Sunset` date within 90 days is **breaking**; `Deprecation` is
 **risky**; a breaking change in a published OpenAPI document is **breaking**; a
 changelog entry mentioning a watched endpoint or field is **risky**; a major SDK
@@ -237,6 +241,14 @@ glob = "../euclid/packages/**/__cassettes__/*.json"
 vendor_by_host = { "api.mollie.com" = "mollie" }
 ```
 
+An `auth` scheme is `bearer`, `basic` (the secret is the `user:password`
+pair) or `header` (with `header = "X-Api-Key"`); `secret` is always the name
+of a secret, never its value. A `[[vendor.signal]]` kind is `changelog` (a
+feed, or a page region when `select` is given), `sdk` (registry `npm`,
+`crates-io`, `packagist`, `pypi` or `github`), `status`, or `spec` (an
+OpenAPI or AsyncAPI document at `url`). Vendor and surface ids are lowercase
+ASCII letters, digits, `-` and `_`.
+
 `kepler doctor` validates this and every secret it names (via
 `lunarlight-doctor`), then reports in the shared doctor schema.
 
@@ -267,6 +279,13 @@ vendor_by_host = { "api.mollie.com" = "mollie" }
   value cardinality (capped), a format guess (date-time, date, uuid, uri, email,
   snowflake, iso-currency, iban-shaped) and `enum_candidate` when cardinality
   stays ≤ 12 across ≥ 20 samples, or when the config says `enum_like`.
+- The file (`schemas/shape.schema.json`) holds the vendor, the endpoint and
+  the status class, the count of each `Content-Type` media type and the names
+  of the rate-limit headers seen (the two drifts of 2.1 that are not in a
+  body), and the body's schema under `schema`. The format guess is the node's
+  own `format` keyword, not repeated under `x-kepler`. Per-type counts count
+  non-null values; `null` counts the nulls. Cardinality stops at 13, the least
+  that tells "≤ 12" from more. Every count is an integer.
 - Rules: arrays are merged over all items. Absent and null are kept apart. Map-
   like objects (keys that look like ids) are detected and modelled as
   `additionalProperties`. A merge is commutative and associative, which is
@@ -302,6 +321,21 @@ vendor_by_host = { "api.mollie.com" = "mollie" }
   and the after-summary. `.kepler/findings.json` holds open findings, so a
   repeat is never re-reported. A finding closes when the drift disappears or a
   PR accepting the new shape merges.
+  - The id is 16 lowercase hex digits: the first 8 bytes of SHA-256 over
+    `kepler.finding.v1` followed by each of the four parts as a big-endian
+    `u64` byte length and its UTF-8 bytes. `FindingId` in `kepler-model` is
+    the one implementation, and a test pins its vector.
+  - The kind is `drift.<kind>`, `signal.<kind>` or `probe.auth`. The pointer
+    of a drift is qualified by its endpoint and status class
+    (`GET /payments/{id} 2xx#/status`), so the same field of two endpoints is
+    two findings; a signal's pointer is what it is about (its endpoint,
+    document pointer, feed, `registry:package` or status page), and its
+    after-summary is what tells a new one apart (a date, an entry id, a
+    version, an incident id). `Cause::pointer` and `Cause::after` list each.
+- Findings and runs are published as JSON Schemas,
+  `schemas/{shape,finding,run}.schema.json`, generated from the types; the
+  suite fails while a checked-in file differs, and `just schemas` rewrites
+  them.
 - `kepler report` prints Markdown (for job summaries) and JSON.
 - GitHub: one issue per new breaking or risky finding, labelled by vendor
   and severity, listing the affected consumers with links to their paths. One
@@ -334,7 +368,12 @@ vendor_by_host = { "api.mollie.com" = "mollie" }
 ```
 
 All writes are atomic (temp file + rename). Every file is deterministic (sorted
-keys, stable float formatting), so PR diffs show only real changes.
+keys, stable float formatting), so PR diffs show only real changes. The stored
+types hold no floats at all: every statistic is an integer count.
+
+A run record holds the run's id, its start and end, each probe made (vendor,
+surface, endpoint, status), each signal source read and how many signals it
+gave, each vendor's requests used of its budget, and the errors met.
 
 For NightWorks, the recommended setup is one private watch repository with a
 `kepler.toml` covering every vendor across Euclid, Herald, Lemonfiber and

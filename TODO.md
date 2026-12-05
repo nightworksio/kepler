@@ -26,7 +26,7 @@ dependencies on `../lunarlight` and say so in the PR.
 
 ## S1 — Model, config, store (agent: `kepler-core`)
 
-- [ ] **S1.1 `kepler-model`**: the types in SPEC §2 with serde + schemars.
+- [x] **S1.1 `kepler-model`**: the types in SPEC §2 with serde + schemars.
       Generate `schemas/{shape,finding,run}.schema.json` and check them in CI.
 - [ ] **S1.2 `kepler-config`**: `kepler.toml` as in SPEC §3.3,
       `deny_unknown_fields`, validation that names the line and the fix (through
