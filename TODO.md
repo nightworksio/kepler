@@ -4,9 +4,23 @@ The one working list. Each package names its agent (`.claude/agents/`), its
 sources and when it is done. Read `SPEC.md` and `AGENTS.md` first. One package
 per PR; tick the box in the same PR. Source paths are relative to `~/Development`.
 
-**Blocked on Lunarlight:** S1+ need Lunarlight P1. S2.1 needs the frozen
-cassette v1 schema (Lunarlight P3.4). Until the crates land, use path
-dependencies on `../lunarlight` and say so in the PR.
+**Lunarlight first.** Lunarlight P1, P2.1, P2.5 and P3.1–P3.7/P3.9 are done,
+but most of that work is not on `origin` yet. Until it is pushed, use path
+dependencies on `../lunarlight` and say so in the PR. After the push, use git
+dependencies pinned by `rev`, with an untracked `[patch]` back to
+`../lunarlight` for local work. When Kepler needs something generic that
+Lunarlight lacks, it goes into Lunarlight first (AGENTS.md):
+
+| Lunarlight change | Crate | Blocks |
+|---|---|---|
+| Push `main` to `origin` (reword the commits that name other projects first) | — | CI for S1.2 onwards |
+| A `problem` feature: a doctor `Finding` from a `Problem` and a `Location` | doctor | S1.2 |
+| Layering checks that take the caller's layer table (optional; until then use `source::judge` and Kepler's own table) | arch | — |
+| A host allow-list in `Policy`, checked on every redirect hop | egress | S2.2 |
+| Pacing: a token-bucket `Http` wrapper and a request budget (or rule it Kepler's own) | egress | S2.2 |
+| Freeze cassette v1 (P3.8; today it is a draft, `VERSION = 0`) | cassette | S2.1, S6.1 |
+| `Link` (RFC 8288), `Sunset` (RFC 8594) and `Deprecation` (RFC 9745) parsing; `http_date` public | http | S4.1 |
+| PHP and TS cassette packages with a recorder, scrubbing and the leak gate (P4.1/P4.4) | packages | S5.5; Euclid import in S2.1 |
 
 ---
 
@@ -45,7 +59,8 @@ dependencies on `../lunarlight` and say so in the PR.
       exchanges) once Lunarlight P5.4 is done; on hand-written ones before that.
 - [ ] **S2.2 Probes**: runner over `lunarlight-egress` with the surface
       allow-list, rate limit, budget, read-only enforcement, and auth failures
-      as findings. E2E against a fake vendor server.
+      as findings. E2E against a fake vendor server: a local listener answering
+      from `lunarlight_cassette::Replay::repeating()`.
 - [ ] **S2.3 Recording proxy** `kepler record -- <cmd>`: per-run CA,
       intercepting only configured vendor hosts, env vars for curl/Node/OpenSSL,
       CA deleted after the run, bound to 127.0.0.1. E2E: run `curl` and a Node
@@ -119,7 +134,7 @@ Starts after 0.1.0 ships, except D0, which can start once S1 lands.
 - [ ] **D0 IR** (agent: `kepler-core`): the API model of SPEC §7.1 in
       `kepler-model`, with provenance on every node, and
       `schemas/ir.schema.json`. Freeze v1 after review.
-- [ ] **D1 Fact extraction** (agent: `kepler-extract`): the PHP (Mago), TS
+- [ ] **D1 Fact extraction** (agent: `kepler-extract`): the PHP (`php-rs-parser`), TS
       (oxc) and Rust (syn) facts now come from **`lunarlight-facts`** (Lunarlight
       P2.5), which Reef shares. Build on it; anything Kepler needs that it lacks
       is a PR to Lunarlight first. Here: map facts to Kepler's extractor-plugin
