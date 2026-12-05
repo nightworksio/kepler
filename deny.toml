@@ -78,6 +78,15 @@ deny = [
   { crate = "wasmi", reason = "runs code it was handed outside wasmtime (AGENTS.md rule 7)" },
 ]
 
+# AGENTS.md rule 3: with `preserve_order`, serde_json keeps an object's keys in
+# the order they were added rather than sorted, and one crate in the graph
+# that asks for it turns it on for every crate. kepler-store writes every JSON
+# file through serde_json's map, so its files would then differ with the order
+# a value was built in (crates/kepler-store/src/render.rs).
+[[bans.features]]
+crate = "serde_json"
+deny = ["preserve_order"]
+
 [licenses]
 version = 2
 allow = [
