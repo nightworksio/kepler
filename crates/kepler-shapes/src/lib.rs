@@ -47,12 +47,14 @@
 //!   at most [`kepler_model::ENUM_VALUES_CAP`] of them.
 //! - **Keys.** Only a key that [`is_field_name`] accepts is written into a
 //!   shape, as a property's name: spelled as a name, not [`id_like`], with
-//!   no format, and left alone by `redact`. The values under every other
-//!   key are modelled together under `additionalProperties`, and the key is
-//!   not kept, so a map keyed by addresses, URLs, dates or tokens never puts
-//!   them on disk. An object with more than
-//!   [`PROPERTIES_CAP`](kepler_model::PROPERTIES_CAP) names over all its
-//!   observations is folded into `additionalProperties` whole.
+//!   no format, not a hostname, not token-shaped, and left alone by
+//!   `redact`. The values under every other key are modelled together under
+//!   `additionalProperties`, and the key is not kept, so a map keyed by
+//!   addresses, URLs, hosts, dates or tokens never puts them on disk. Keys
+//!   spelled as names (usernames) are caught by behaviour: an object with
+//!   more than [`PROPERTIES_CAP`](kepler_model::PROPERTIES_CAP) names over
+//!   all its observations is folded into `additionalProperties` whole, and
+//!   so is one whose names are at least [`MAP_MIN_NAMES`] and mostly rare.
 //!
 //! This crate is part of the core: it reaches no runtime, no network and no
 //! filesystem, reads no clock and draws no random number, and it builds for
@@ -67,6 +69,10 @@ mod options;
 mod sketch;
 
 pub use format::guess as guess_format;
-pub use keys::{MAX_FIELD_NAME, id_like, is_field_name};
+pub use keys::{MAX_FIELD_NAME, TLDS, id_like, is_field_name};
 pub use options::Options;
 pub use sketch::{Response, Sketch, infer, is_rate_limit_header};
+
+/// The fewest names an object needs before its names' behaviour can make it
+/// a map: fewer, and a record with a few optional fields would read as one.
+pub const MAP_MIN_NAMES: usize = 8;

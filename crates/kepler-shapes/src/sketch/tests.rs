@@ -218,6 +218,56 @@ fn wide_responses() -> impl Strategy<Value = Vec<Owned>> {
     vec(wide_body().prop_map(Owned::body), 0..4)
 }
 
+/// Keys spelled as names that are data: usernames, which no spelling rule
+/// can tell from a field's name.
+const USERNAMES: &[&str] = &[
+    "octocat",
+    "torvalds",
+    "gaearon",
+    "sindresorhus",
+    "defunkt",
+    "mojombo",
+    "wycats",
+    "jeresig",
+    "addyosmani",
+    "fabpot",
+    "taylorotwell",
+    "antirez",
+    "rauchg",
+    "kentcdodds",
+    "getify",
+    "jashkenas",
+    "substack",
+    "isaacs",
+    "mitsuhiko",
+    "kennethreitz",
+    "bkeepers",
+    "pjhyett",
+    "holman",
+    "mislav",
+    "technoweenie",
+    "schacon",
+    "tpope",
+    "dhh",
+];
+
+/// A body with a map by username of 0 to 9 entries, each a record, beside a
+/// field of its own: whether the map reads as one depends on how its keys
+/// recur across bodies, which is met both ways.
+fn usernames_body() -> impl Strategy<Value = Value> {
+    btree_set(select(USERNAMES), 0..10).prop_map(|users| {
+        let followers: Map<String, Value> = users
+            .into_iter()
+            .map(|user| (user.to_owned(), json!({"login": user, "since": 2026})))
+            .collect();
+        json!({"followers": followers, "total": 3})
+    })
+}
+
+fn usernames_responses() -> impl Strategy<Value = Vec<Owned>> {
+    vec(usernames_body().prop_map(Owned::body), 0..10)
+}
+
 /// The laws of `Sketch`, each over responses of a generator; the proptests
 /// below run them over ordinary bodies and over bodies near and over the
 /// property cap.
@@ -350,6 +400,42 @@ proptest! {
 
     #[test]
     fn every_shape_keeps_the_rules_of_spec_3_5(a in responses()) {
+        rules(&a)?;
+    }
+}
+
+// The same laws over maps keyed by usernames, whose keys only behaviour
+// across bodies tells from names: the map rule is met both ways.
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+
+    #[test]
+    fn by_username_merge_is_commutative(a in usernames_responses(), b in usernames_responses()) {
+        commutative(&a, &b)?;
+    }
+
+    #[test]
+    fn by_username_merge_is_associative(a in usernames_responses(), b in usernames_responses(), c in usernames_responses()) {
+        associative(&a, &b, &c)?;
+    }
+
+    #[test]
+    fn by_username_any_order_gives_the_same_bytes((a, b) in shuffled(usernames_responses())) {
+        order_free(&a, &b)?;
+    }
+
+    #[test]
+    fn by_username_any_grouping_gives_the_same_bytes(a in usernames_responses(), cuts in vec(any::<prop::sample::Index>(), 0..4)) {
+        grouping_free(&a, &cuts)?;
+    }
+
+    #[test]
+    fn by_username_merging_a_sketch_with_itself_doubles_its_counts(a in usernames_responses()) {
+        doubling(&a)?;
+    }
+
+    #[test]
+    fn by_username_every_shape_keeps_the_rules_of_spec_3_5(a in usernames_responses()) {
         rules(&a)?;
     }
 }
@@ -1014,4 +1100,98 @@ fn an_object_over_the_cap_folds_the_same_way_in_any_order() {
     let at = fold(&[wide(0, PROPERTIES_CAP - 1)]).schema();
     assert_eq!(at.properties["wide"].properties.len(), PROPERTIES_CAP);
     assert!(at.properties["wide"].additional_properties.is_none());
+}
+
+#[test]
+fn a_map_by_hostname_or_by_token_keeps_none_of_its_keys() {
+    let hosts = json!({"webhooks": {
+        "api.mollie.com": {"ok": true},
+        "status.example.io": {"ok": false},
+        "hooks.slack.com": {"ok": true}
+    }});
+    let tokens = json!({"sessions": {
+        "Xk9mQ2pL7vR4tZ8wN3bY": {"user": 1},
+        "a8fk3qz9lm2x7yp4nr": {"user": 2},
+        "q7GdW2kTn5ZbR8yHs4Lc": {"user": 3}
+    }});
+    let sketch = infer(
+        [Response::with_body(&hosts), Response::with_body(&tokens)],
+        &OPTIONS,
+    );
+    let written = String::from_utf8(bytes(&sketch)).unwrap();
+    for key in [
+        "api.mollie.com",
+        "example.io",
+        "slack",
+        "Xk9mQ2pL7vR4tZ8wN3bY",
+        "a8fk3qz9lm2x7yp4nr",
+        "q7GdW2kTn5ZbR8yHs4Lc",
+    ] {
+        assert!(!written.contains(key), "{key:?} reached the shape");
+    }
+    let schema = sketch.schema();
+    for (map, field) in [("webhooks", "ok"), ("sessions", "user")] {
+        let map = &schema.properties[map];
+        assert!(map.properties.is_empty());
+        let entry = map.additional_properties.as_deref().unwrap();
+        assert_eq!(entry.properties[field].stats.present, 3);
+    }
+}
+
+/// Bodies with a map by username: four bodies of five users each, no user
+/// twice, beside a record whose names come back every time.
+fn by_username() -> Vec<Owned> {
+    USERNAMES
+        .chunks(5)
+        .take(4)
+        .map(|users| {
+            let followers: Map<String, Value> = users
+                .iter()
+                .map(|user| ((*user).to_owned(), json!({"login": user, "since": 2026})))
+                .collect();
+            Owned::body(json!({
+                "followers": followers,
+                "account": {"login": "me", "plan": "free", "seats": 3, "two_factor": true,
+                            "created_at": "2026-12-05", "email": null, "company": "x", "bio": ""}
+            }))
+        })
+        .collect()
+}
+
+#[test]
+fn a_map_by_username_folds_once_its_keys_come_and_go() {
+    let bodies = by_username();
+    let sketch = fold(&bodies);
+    let written = String::from_utf8(bytes(&sketch)).unwrap();
+    for user in USERNAMES.iter().take(20) {
+        assert!(
+            !written.contains(&format!("\"{user}\"")),
+            "{user:?} reached the shape"
+        );
+    }
+    let schema = sketch.schema();
+    let followers = &schema.properties["followers"];
+    assert!(followers.properties.is_empty());
+    let entry = followers.additional_properties.as_deref().unwrap();
+    assert_eq!((entry.stats.seen, entry.stats.present), (20, 20));
+    assert_eq!(
+        entry.required.iter().collect::<Vec<_>>(),
+        ["login", "since"]
+    );
+
+    // A record with eight names that come back every time is no map.
+    let account = &schema.properties["account"];
+    assert_eq!(account.properties.len(), 8);
+    assert!(account.additional_properties.is_none());
+
+    // Every order and every grouping folds it the same way.
+    let reversed: Vec<Owned> = bodies.iter().rev().cloned().collect();
+    assert_eq!(bytes(&fold(&reversed)), bytes(&sketch));
+    let halves = merged(&fold(&bodies[2..]), &fold(&bodies[..2]));
+    assert_eq!(halves, sketch);
+
+    // Seen once, a map by username cannot be told from a record by its
+    // keys or by their behaviour: SPEC 3.5 says so.
+    let once = fold(&bodies[..1]).schema();
+    assert_eq!(once.properties["followers"].properties.len(), 5);
 }

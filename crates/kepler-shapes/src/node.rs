@@ -27,8 +27,8 @@ use kepler_model::{
 use serde_json::{Map, Number, Value};
 use sha2::{Digest, Sha256};
 
-use crate::format;
 use crate::options::Options;
+use crate::{MAP_MIN_NAMES, format};
 
 /// What is kept of one node of the schema across its observations.
 ///
@@ -175,6 +175,12 @@ impl NodeSketch {
     /// The node this sketch finishes into, `seen` being how many times it
     /// could have been there.
     pub(crate) fn node(&self, seen: u64) -> Node {
+        if self.reads_as_a_map() {
+            let mut map = self.clone();
+            map.folded = true;
+            map.fold_over_the_cap();
+            return map.node(seen);
+        }
         let objects = self.types.object;
         let required = self
             .properties
@@ -213,6 +219,28 @@ impl NodeSketch {
                 enum_candidate: self.enum_like || self.looks_like_an_enum(),
             },
         }
+    }
+
+    /// Whether the object's names behave as a map's keys do (SPEC 3.5):
+    /// at least [`MAP_MIN_NAMES`] of them, and more than half rare, present
+    /// in at most half of the objects. A record's names come back in most
+    /// of its objects; the keys of a map by username, by token or by
+    /// anything else spelled as a name come and go.
+    ///
+    /// It is decided when the node is finished, from the merged counts, so
+    /// it cannot depend on order or grouping. It reads ratios only, so a
+    /// sketch merged with itself reads the same. A map whose keys come back
+    /// every time, or that was seen once, cannot be told from a record this
+    /// way.
+    fn reads_as_a_map(&self) -> bool {
+        let objects = self.types.object;
+        let names = self.properties.len();
+        let rare = self
+            .properties
+            .values()
+            .filter(|property| property.present.saturating_mul(2) <= objects)
+            .count();
+        !self.folded && names >= MAP_MIN_NAMES && rare * 2 > names
     }
 
     /// The types seen, `null` among them.

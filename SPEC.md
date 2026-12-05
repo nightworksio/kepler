@@ -369,12 +369,31 @@ reports in the shared doctor schema (`lunarlight-doctor`).
     it is not id-like (an integer of 1–20 digits, a UUID, a hex digest of
     16–128, a ULID, a prefixed id such as `tr_WDqYK6vllg`: lowercase
     prefix, `_`, 8+ characters with a digit, a capital and a small letter,
-    or a date); it has none of the formats above; and `redact` leaves it as
-    it is. Every other key is data (an address, a URL, a date, an IBAN, a
-    currency code, a token): its value merges into `additionalProperties`
-    and the key is never written. An object whose keys are all data is a
-    map. A credential's *name* (`password`, `access_token`) is a name; only
-    its value is redacted.
+    or a date); it has none of the formats above; it is not a hostname
+    (two or more DNS labels whose last is a common TLD, from a fixed list
+    without the TLDs that are also words or field endings, so `user.id`,
+    `created.at` and `host.name` stay names); it is not token-shaped (over
+    16 letters and digits with a digit, and fewer than three characters a
+    word, or capitals over 40% of its letters, or three runs of digits, a
+    run of six capitals, three acronym runs, three small letters straight
+    after digits, or a word of four letters without a vowel; long camelCase
+    names such as `subscriptionCancellationReason` or `oauth2ClientIdV2Enabled`
+    pass, and fewer than 1 in 1000 random base-62 tokens with a digit do);
+    and `redact` leaves it as it is. Every other key is data (an address, a
+    URL, a host, a date, an IBAN, a currency code, a token): its value
+    merges into `additionalProperties` and the key is never written. An
+    object whose keys are all data is a map. A credential's *name*
+    (`password`, `access_token`) is a name; only its value is redacted.
+  - **Maps by behaviour.** Keys spelled as names (usernames, a token of
+    letters alone) are told from names only across samples. When a node is
+    finished, an object with at least 8 names of which more than half are
+    rare (present in at most half its objects) is a map, and is folded into
+    `additionalProperties` as at the cap. The rule reads the merged counts,
+    so it cannot depend on order or grouping, and only ratios, so a sketch
+    merged with itself finishes the same. A map seen once, or whose keys
+    come back every time, cannot be told from a record and keeps its keys;
+    a record with many rarely-present fields (a polymorphic object) may be
+    folded, which S6.2 will tune.
   - **Property cap.** A node keeps at most 256 named properties. An object
     with more names than that, counted over all its observations, is
     folded: every property merges into `additionalProperties`, for good,
