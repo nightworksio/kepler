@@ -1,0 +1,56 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+# Names that are written in prose as their owners write them.
+doc-valid-idents = ["NightWorks", "NightWorksIO", "OpenAPI", "AsyncAPI", "TypeSpec", ".."]
+
+# A crate is handed what it reads: the time through a clock, a secret through
+# `Secrets`, the network through an egress policy, the disk through
+# `kepler-store`. That is what keeps output deterministic (AGENTS.md rule 3),
+# keeps the core buildable for wasm32 (rule 4), and leaves one place where
+# bytes reach the disk, after scrubbing (rule 1). A crate whose purpose is one
+# of these carries a clippy.toml of its own without the bans, its row in
+# `crates/kepler-arch/src/table.rs` says so, and its module doc says what it
+# reaches. `kepler-arch` refuses any other crate's clippy.toml.
+disallowed-methods = [
+  { path = "std::env::args", reason = "argv belongs to the binary" },
+  { path = "std::env::args_os", reason = "argv belongs to the binary" },
+  { path = "std::env::var", reason = "the environment is read through Secrets" },
+  { path = "std::env::var_os", reason = "the environment is read through Secrets" },
+  { path = "std::env::vars", reason = "the environment is read through Secrets" },
+  { path = "std::env::vars_os", reason = "the environment is read through Secrets" },
+  { path = "std::env::set_var", reason = "the environment belongs to the binary" },
+  { path = "std::env::remove_var", reason = "the environment belongs to the binary" },
+  { path = "std::env::current_dir", reason = "the working directory belongs to the binary" },
+  { path = "std::env::set_current_dir", reason = "the working directory belongs to the binary" },
+  { path = "std::env::temp_dir", reason = "the filesystem belongs to the caller" },
+  { path = "std::fs::read", reason = "the filesystem belongs to the caller" },
+  { path = "std::fs::read_to_string", reason = "the filesystem belongs to the caller" },
+  { path = "std::fs::write", reason = "bytes reach the disk through kepler-store, scrubbed" },
+  { path = "std::fs::copy", reason = "bytes reach the disk through kepler-store, scrubbed" },
+  { path = "std::fs::create_dir", reason = "the filesystem belongs to the caller" },
+  { path = "std::fs::create_dir_all", reason = "the filesystem belongs to the caller" },
+  { path = "std::fs::metadata", reason = "the filesystem belongs to the caller" },
+  { path = "std::fs::read_dir", reason = "the filesystem belongs to the caller" },
+  { path = "std::fs::remove_dir", reason = "the filesystem belongs to the caller" },
+  { path = "std::fs::remove_dir_all", reason = "the filesystem belongs to the caller" },
+  { path = "std::fs::remove_file", reason = "the filesystem belongs to the caller" },
+  { path = "std::fs::rename", reason = "the filesystem belongs to the caller" },
+  { path = "std::net::ToSocketAddrs::to_socket_addrs", reason = "names are resolved by an egress adapter" },
+  { path = "std::process::exit", reason = "a library never ends the process" },
+  { path = "std::process::abort", reason = "a library never ends the process" },
+  { path = "std::thread::sleep", reason = "waiting is done through a timer" },
+  { path = "std::thread::spawn", reason = "a library starts no thread" },
+  { path = "std::time::Instant::now", reason = "time is read through a clock" },
+  { path = "std::time::Instant::elapsed", reason = "time is read through a clock" },
+  { path = "std::time::SystemTime::now", reason = "time is read through a clock" },
+]
+disallowed-types = [
+  { path = "std::fs::File", reason = "bytes reach the disk through kepler-store, scrubbed" },
+  { path = "std::fs::OpenOptions", reason = "bytes reach the disk through kepler-store, scrubbed" },
+  { path = "std::net::TcpListener", reason = "the network is reached through an egress policy" },
+  { path = "std::net::TcpStream", reason = "the network is reached through an egress policy" },
+  { path = "std::net::UdpSocket", reason = "the network is reached through an egress policy" },
+  { path = "std::process::Command", reason = "a library spawns no process" },
+]

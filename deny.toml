@@ -1,0 +1,104 @@
+# What a dependency must be to enter the graph, for `just deny` and the `deny`
+# job in .github/workflows/ci.yml. The rules: one version of each crate, no
+# crate that reports on the person running it, no crate that renders a docs
+# site (AGENTS.md rule 6), and no crate that runs plugin code outside the one
+# sandboxed host (rule 7). An entry under `ignore` or `skip` carries its
+# reason.
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+ignore = []
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+allow-wildcard-paths = true
+skip = []
+deny = [
+  { crate = "amplitude", reason = "reports on the person running it" },
+  { crate = "aptabase", reason = "reports on the person running it" },
+  { crate = "bugsnag", reason = "reports on the person running it" },
+  { crate = "countly", reason = "reports on the person running it" },
+  { crate = "datadog", reason = "reports on the person running it" },
+  { crate = "google-analytics", reason = "reports on the person running it" },
+  { crate = "libhoney", reason = "reports on the person running it" },
+  { crate = "mixpanel", reason = "reports on the person running it" },
+  { crate = "opentelemetry", reason = "reports on the person running it" },
+  { crate = "posthog", reason = "reports on the person running it" },
+  { crate = "rollbar", reason = "reports on the person running it" },
+  { crate = "segment", reason = "reports on the person running it" },
+  { crate = "sentry", reason = "reports on the person running it" },
+  { crate = "snowplow", reason = "reports on the person running it" },
+  # AGENTS.md rule 6: Kepler emits formats, never a docs site. These build
+  # sites or render HTML pages. A template engine that writes code (askama,
+  # minijinja, tera) is not listed: a language pack may want one.
+  { crate = "mdbook", reason = "builds a docs site (AGENTS.md rule 6)" },
+  { crate = "zola", reason = "builds a docs site (AGENTS.md rule 6)" },
+  { crate = "cobalt-bin", reason = "builds a docs site (AGENTS.md rule 6)" },
+  { crate = "maud", reason = "renders HTML pages (AGENTS.md rule 6)" },
+  { crate = "horrorshow", reason = "renders HTML pages (AGENTS.md rule 6)" },
+  { crate = "typed-html", reason = "renders HTML pages (AGENTS.md rule 6)" },
+  { crate = "hypertext", reason = "renders HTML pages (AGENTS.md rule 6)" },
+  { crate = "yew", reason = "renders HTML pages (AGENTS.md rule 6)" },
+  { crate = "leptos", reason = "renders HTML pages (AGENTS.md rule 6)" },
+  { crate = "dioxus", reason = "renders HTML pages (AGENTS.md rule 6)" },
+  { crate = "sycamore", reason = "renders HTML pages (AGENTS.md rule 6)" },
+  # AGENTS.md rule 7: a plugin is a WASM component run by wasmtime, with no
+  # filesystem, network, clock or randomness (SPEC 8.2). Each of these runs
+  # code it was handed outside that sandbox: native libraries, script engines,
+  # and other WASM hosts.
+  { crate = "abi_stable", reason = "loads native plugin code, unsandboxed (AGENTS.md rule 7)" },
+  { crate = "dlopen", reason = "loads native plugin code, unsandboxed (AGENTS.md rule 7)" },
+  { crate = "dlopen2", reason = "loads native plugin code, unsandboxed (AGENTS.md rule 7)" },
+  { crate = "libloading", reason = "loads native plugin code, unsandboxed (AGENTS.md rule 7)" },
+  { crate = "sharedlib", reason = "loads native plugin code, unsandboxed (AGENTS.md rule 7)" },
+  { crate = "boa_engine", reason = "runs code it was handed outside wasmtime (AGENTS.md rule 7)" },
+  { crate = "deno_core", reason = "runs code it was handed outside wasmtime (AGENTS.md rule 7)" },
+  { crate = "dyon", reason = "runs code it was handed outside wasmtime (AGENTS.md rule 7)" },
+  { crate = "extism", reason = "runs code it was handed outside wasmtime's component model (AGENTS.md rule 7)" },
+  { crate = "gluon", reason = "runs code it was handed outside wasmtime (AGENTS.md rule 7)" },
+  { crate = "hlua", reason = "runs code it was handed outside wasmtime (AGENTS.md rule 7)" },
+  { crate = "koto", reason = "runs code it was handed outside wasmtime (AGENTS.md rule 7)" },
+  { crate = "lua", reason = "runs code it was handed outside wasmtime (AGENTS.md rule 7)" },
+  { crate = "mlua", reason = "runs code it was handed outside wasmtime (AGENTS.md rule 7)" },
+  { crate = "quickjs", reason = "runs code it was handed outside wasmtime (AGENTS.md rule 7)" },
+  { crate = "rhai", reason = "runs code it was handed outside wasmtime (AGENTS.md rule 7)" },
+  { crate = "rlua", reason = "runs code it was handed outside wasmtime (AGENTS.md rule 7)" },
+  { crate = "rquickjs", reason = "runs code it was handed outside wasmtime (AGENTS.md rule 7)" },
+  { crate = "rustpython", reason = "runs code it was handed outside wasmtime (AGENTS.md rule 7)" },
+  { crate = "starlark", reason = "runs code it was handed outside wasmtime (AGENTS.md rule 7)" },
+  { crate = "v8", reason = "runs code it was handed outside wasmtime (AGENTS.md rule 7)" },
+  { crate = "wasm3", reason = "runs code it was handed outside wasmtime (AGENTS.md rule 7)" },
+  { crate = "wasmedge", reason = "runs code it was handed outside wasmtime (AGENTS.md rule 7)" },
+  { crate = "wasmer", reason = "runs code it was handed outside wasmtime (AGENTS.md rule 7)" },
+  { crate = "wasmi", reason = "runs code it was handed outside wasmtime (AGENTS.md rule 7)" },
+]
+
+[licenses]
+version = 2
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "CDLA-Permissive-2.0",
+  "ISC",
+  "Unicode-3.0",
+  "Zlib",
+]
+confidence-threshold = 0.9
+unused-allowed-license = "allow"
+
+# The workspace's own crates are all rights reserved and never published
+# (SPEC 1.5), so their licence is not judged. Every dependency still is.
+[licenses.private]
+ignore = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

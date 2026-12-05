@@ -1,0 +1,63 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# The fuzz harness will be its own workspace: it builds on nightly with a
+# sanitizer and must not inherit the lints below, since reaching a panic is
+# its purpose.
+exclude = ["fuzz"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.95"
+# All rights reserved (SPEC 1.5). There is no SPDX identifier for that, so the
+# licence is named by its file.
+license-file = "LICENSE"
+repository = "https://github.com/nightworksio/kepler"
+authors = ["NightWorksIO"]
+# Nothing is published: the source is public, the rights are reserved.
+publish = false
+
+# Every dependency, the workspace's own crates included, is declared here and
+# nowhere else: a crate names what it uses with `workspace = true` and adds
+# only features. `kepler-arch` refuses a declaration anywhere else, and
+# `deny.toml` refuses a second version of any crate.
+[workspace.dependencies]
+kepler-act = { path = "crates/kepler-act" }
+kepler-capture = { path = "crates/kepler-capture" }
+kepler-config = { path = "crates/kepler-config" }
+kepler-export = { path = "crates/kepler-export" }
+kepler-model = { path = "crates/kepler-model" }
+kepler-shapes = { path = "crates/kepler-shapes" }
+kepler-signals = { path = "crates/kepler-signals" }
+kepler-store = { path = "crates/kepler-store" }
+
+# Reading the dependency graph the way cargo resolves it, for the
+# architecture rules.
+cargo_metadata = "0.23"
+# The compiler's own token rules, outside a proc macro, so the architecture
+# rules read a source the way rustc does and a comment is never mistaken for
+# code. `span-locations` gives each token its line, for the message.
+proc-macro2 = { version = "1", features = ["span-locations"] }
+
+# The lints every crate inherits with `[lints] workspace = true`, which
+# `kepler-arch` checks each one does: no suppression, and no way to stop the
+# process from library code (AGENTS.md, rule 5).
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+todo = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+unimplemented = "deny"
+
+[profile.dev]
+debug = "line-tables-only"
