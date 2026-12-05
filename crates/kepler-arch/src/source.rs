@@ -98,6 +98,13 @@ const KEY_WORDS: &[&str] = &["access", "api", "private", "secret", "signing"];
 /// through `expose`: Lunarlight's.
 const SECRET_TYPES: &[&str] = &["Secret", "SecretText"];
 
+/// The types that hold the *name* of a secret and never its value:
+/// `kepler-model`'s `SecretName` is the environment variable or file a
+/// credential is read from (SPEC 3.3, `secret = "MOLLIE_TEST_KEY"`). A
+/// field of such a type may be named like a credential, so the wire format
+/// can say `secret` without the field being renamed around this rule.
+const NAME_TYPES: &[&str] = &["SecretName"];
+
 /// The keywords an item starts with. `#[cfg(test)]` marks test code only on
 /// an item: on an expression or a match arm it does not say where the test
 /// code ends, so what follows it is judged as shipped code.
@@ -623,7 +630,10 @@ fn credential(field: &str) -> bool {
 /// Whether a type is, or wraps, one of the redacting types.
 fn holds_secret(kept: &[TokenTree]) -> bool {
     kept.iter().any(|tree| match tree {
-        TokenTree::Ident(ident) => SECRET_TYPES.iter().any(|name| ident == name),
+        TokenTree::Ident(ident) => SECRET_TYPES
+            .iter()
+            .chain(NAME_TYPES)
+            .any(|name| ident == name),
         TokenTree::Group(inner) => holds_secret(&trees(inner.stream())),
         TokenTree::Punct(_) | TokenTree::Literal(_) => false,
     })

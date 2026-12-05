@@ -1,0 +1,367 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Shape",
+  "description": "The learned shape of one endpoint and status class.\n\nBesides the schema of the body, it keeps the two facts of a response\nthat SPEC 2.1 calls drift when they change and that are not in a body:\nits media types and its rate-limit headers.",
+  "type": "object",
+  "properties": {
+    "endpoint": {
+      "description": "The endpoint, as in the file's path.",
+      "$ref": "#/$defs/Endpoint"
+    },
+    "media_types": {
+      "description": "How many responses carried each media type of `Content-Type`,\nwithout its parameters and in lowercase, e.g. `application/json`.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "format": "uint64",
+        "minimum": 0
+      }
+    },
+    "rate_limit_headers": {
+      "description": "The names of the rate-limit headers seen, in lowercase, e.g.\n`x-ratelimit-remaining`. Names only, never their values.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "schema": {
+      "description": "The schema of the body.",
+      "$ref": "#/$defs/Node"
+    },
+    "status_class": {
+      "description": "The status class, as in the file's name.",
+      "$ref": "#/$defs/StatusClass"
+    },
+    "vendor": {
+      "description": "The vendor, as in the file's path.",
+      "$ref": "#/$defs/VendorId"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "vendor",
+    "endpoint",
+    "status_class",
+    "schema"
+  ],
+  "$defs": {
+    "Endpoint": {
+      "description": "An endpoint: a method, one space and a path template, e.g. `GET /payments/{id}`.",
+      "type": "string",
+      "pattern": "^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) /[^\\s?#]*$"
+    },
+    "Format": {
+      "description": "The format a node's string values were guessed to have (SPEC 3.5).",
+      "oneOf": [
+        {
+          "description": "RFC 3339 date and time.",
+          "type": "string",
+          "const": "date-time"
+        },
+        {
+          "description": "RFC 3339 full date.",
+          "type": "string",
+          "const": "date"
+        },
+        {
+          "description": "A UUID.",
+          "type": "string",
+          "const": "uuid"
+        },
+        {
+          "description": "A URI.",
+          "type": "string",
+          "const": "uri"
+        },
+        {
+          "description": "An email address.",
+          "type": "string",
+          "const": "email"
+        },
+        {
+          "description": "A snowflake id: a 64-bit integer written as a string (Discord,\nTwitter).",
+          "type": "string",
+          "const": "snowflake"
+        },
+        {
+          "description": "An ISO 4217 currency code.",
+          "type": "string",
+          "const": "iso-currency"
+        },
+        {
+          "description": "Something shaped like an IBAN.",
+          "type": "string",
+          "const": "iban-shaped"
+        }
+      ]
+    },
+    "JsonType": {
+      "description": "A JSON type, as JSON Schema names it.",
+      "oneOf": [
+        {
+          "description": "`null`.",
+          "type": "string",
+          "const": "null"
+        },
+        {
+          "description": "`true` or `false`.",
+          "type": "string",
+          "const": "boolean"
+        },
+        {
+          "description": "A number without a fraction or an exponent.",
+          "type": "string",
+          "const": "integer"
+        },
+        {
+          "description": "Any other number.",
+          "type": "string",
+          "const": "number"
+        },
+        {
+          "description": "A string.",
+          "type": "string",
+          "const": "string"
+        },
+        {
+          "description": "An array.",
+          "type": "string",
+          "const": "array"
+        },
+        {
+          "description": "An object.",
+          "type": "string",
+          "const": "object"
+        }
+      ]
+    },
+    "Literal": {
+      "description": "A value of an enum-like field: an integer or a string. JSON Schema's\n`enum` may hold any value, but an enum-like field is one of these two in\nevery API SPEC 1.1 names, and keeping to them keeps floats out of a\nstored file.",
+      "anyOf": [
+        {
+          "description": "An integer, e.g. Discord's channel `type`.",
+          "type": "integer",
+          "format": "int64"
+        },
+        {
+          "description": "A string, e.g. Mollie's payment `status`.",
+          "type": "string"
+        }
+      ]
+    },
+    "Node": {
+      "description": "One node of a shape's schema: a JSON Schema 2020-12 subset with its\nstatistics under `x-kepler`.\n\nNo value is kept, except under `enum` on a field the configuration marks\nenum-like, and those have been through `redact` first (SPEC 3.5).",
+      "type": "object",
+      "properties": {
+        "additionalProperties": {
+          "description": "The values of a map-like object, whose keys look like ids (SPEC\n3.5); its keys are then not kept as `properties`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Node"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "enum": {
+          "description": "The values of an enum-like field, after `redact`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Literal"
+          },
+          "uniqueItems": true
+        },
+        "format": {
+          "description": "The format the string values were guessed to have. Written as the\nschema's own `format` keyword and not repeated under `x-kepler`:\n2020-12 reads a format it does not know as an annotation.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Format"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "items": {
+          "description": "Every item of an array, merged into one node.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Node"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "properties": {
+          "description": "The properties of an object, by name.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Node"
+          }
+        },
+        "required": {
+          "description": "The properties present every time the object was.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "type": {
+          "description": "The types seen, `null` among them when the node was null: a field is\nnullable through a type array, not a keyword of its own. Absent when\nno value was seen.",
+          "$ref": "#/$defs/TypeSet"
+        },
+        "x-kepler": {
+          "description": "What was observed of the node.",
+          "$ref": "#/$defs/Stats"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x-kepler"
+      ]
+    },
+    "Stats": {
+      "description": "What was observed of one node (SPEC 3.5 `x-kepler`). Every number is a\ncount.\n\n`present` is `null` plus the sum of `types`: absent and null are kept\napart, and a value is counted once, by its type.",
+      "type": "object",
+      "properties": {
+        "cardinality": {
+          "description": "How many distinct values it had, counted up to 13 (`CARDINALITY_CAP`).",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "enum_candidate": {
+          "description": "Whether it looks like an enum: at most 12 distinct values over at\nleast 20 samples (`ENUM_MAX_CARDINALITY`, `ENUM_MIN_SAMPLES`), or\nmarked enum-like by the configuration.",
+          "type": "boolean"
+        },
+        "null": {
+          "description": "How many of those times it was `null`.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "present": {
+          "description": "How many of those times it was there, null or not.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "seen": {
+          "description": "How many times the node could have been there: the times its object\nwas seen, for a property; the items seen, for `items`; the\nresponses, for the root.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "types": {
+          "description": "How many non-null values of each type it had.",
+          "$ref": "#/$defs/TypeCounts"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "seen",
+        "present",
+        "null"
+      ]
+    },
+    "StatusClass": {
+      "description": "The class of an HTTP status: a shape is learned per endpoint and status\nclass (SPEC 3.5), and a change of class is a drift (SPEC 2.1).",
+      "oneOf": [
+        {
+          "description": "`1xx`.",
+          "type": "string",
+          "const": "1xx"
+        },
+        {
+          "description": "`2xx`.",
+          "type": "string",
+          "const": "2xx"
+        },
+        {
+          "description": "`3xx`.",
+          "type": "string",
+          "const": "3xx"
+        },
+        {
+          "description": "`4xx`.",
+          "type": "string",
+          "const": "4xx"
+        },
+        {
+          "description": "`5xx`.",
+          "type": "string",
+          "const": "5xx"
+        }
+      ]
+    },
+    "TypeCounts": {
+      "description": "How many values of each non-null JSON type a node had. A type that was\nnever seen is left out of the file.",
+      "type": "object",
+      "properties": {
+        "array": {
+          "description": "Arrays.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "boolean": {
+          "description": "`true` and `false`.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "integer": {
+          "description": "Numbers without a fraction or an exponent.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "number": {
+          "description": "Every other number.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "object": {
+          "description": "Objects.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "string": {
+          "description": "Strings.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "TypeSet": {
+      "description": "How a `TypeSet` is written: JSON Schema's `type`, one name or an array\nof names.",
+      "anyOf": [
+        {
+          "description": "One type.",
+          "$ref": "#/$defs/JsonType"
+        },
+        {
+          "description": "Several types, or none.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JsonType"
+          },
+          "uniqueItems": true
+        }
+      ]
+    },
+    "VendorId": {
+      "description": "A vendor id: ^[a-z0-9][a-z0-9_-]{0,63}$",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+    }
+  }
+}

@@ -1,0 +1,733 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Finding",
+  "description": "A drift or a signal, with its severity and the consumers it affects\n(SPEC 2). `.kepler/findings.json` holds the open ones.",
+  "type": "object",
+  "properties": {
+    "cause": {
+      "description": "What it is about.",
+      "$ref": "#/$defs/Cause"
+    },
+    "consumers": {
+      "description": "The consumers it affects, in order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Consumer"
+      },
+      "uniqueItems": true
+    },
+    "id": {
+      "description": "Its stable id, taken from its vendor and cause (SPEC 3.7).",
+      "$ref": "#/$defs/FindingId"
+    },
+    "severity": {
+      "description": "How much it matters.",
+      "$ref": "#/$defs/Severity"
+    },
+    "state": {
+      "description": "Whether it is open.",
+      "$ref": "#/$defs/FindingState"
+    },
+    "vendor": {
+      "description": "The vendor it is about.",
+      "$ref": "#/$defs/VendorId"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "vendor",
+    "severity",
+    "cause",
+    "state"
+  ],
+  "$defs": {
+    "Cause": {
+      "description": "What a finding is about: a drift, a signal or a probe's auth failure.\n\nWritten as an object of one key that names which, e.g. `{\"signal\":\n{\"kind\": \"sunset\", …}}`. Not tagged inside the object as a signal is:\na tag beside a tagged signal's fields cannot be described by a schema\nthat also refuses unknown keys, and a field of a drift or a signal\ncould not then be named like the tag.",
+      "oneOf": [
+        {
+          "description": "A difference from the baseline shape.",
+          "type": "object",
+          "properties": {
+            "drift": {
+              "$ref": "#/$defs/Drift"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "drift"
+          ]
+        },
+        {
+          "description": "Something the vendor said.",
+          "type": "object",
+          "properties": {
+            "signal": {
+              "$ref": "#/$defs/Signal"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "signal"
+          ]
+        },
+        {
+          "description": "A probe the vendor refused to authenticate.",
+          "type": "object",
+          "properties": {
+            "probe_auth": {
+              "$ref": "#/$defs/ProbeAuth"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "probe_auth"
+          ]
+        }
+      ]
+    },
+    "CloseReason": {
+      "description": "Why a finding closed (SPEC 3.7).",
+      "oneOf": [
+        {
+          "description": "The drift or the signal is no longer seen.",
+          "type": "string",
+          "const": "disappeared"
+        },
+        {
+          "description": "A pull request accepting the new shape merged.",
+          "type": "string",
+          "const": "accepted"
+        }
+      ]
+    },
+    "Consumer": {
+      "description": "Code that depends on an endpoint: a repository and a path in it, and a\nsymbol when one is known.\n\nWhich endpoints a consumer uses is the configuration's (`uses` in\n`[[consumer]]`) or the cassettes'; a finding lists the consumers it\naffects, and this is how it names them.",
+      "type": "object",
+      "properties": {
+        "origin": {
+          "description": "How Kepler knows of it.",
+          "$ref": "#/$defs/Origin"
+        },
+        "path": {
+          "description": "A path in the repository, or a glob over paths, e.g.\n`packages/integrations/checkout-*/src`.",
+          "type": "string"
+        },
+        "repo": {
+          "description": "The repository, `owner/name`, e.g. `conversiemeester/euclid`.",
+          "type": "string"
+        },
+        "symbol": {
+          "description": "The function, type or module in it, when one is known.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "repo",
+        "path",
+        "origin"
+      ]
+    },
+    "Drift": {
+      "description": "One difference between an observation and the baseline shape of an\nendpoint and status class (SPEC 3.6).",
+      "type": "object",
+      "properties": {
+        "after": {
+          "description": "What the observation says, in the same words. Part of the finding's\nid (SPEC 3.7), so it is written the same way every time.",
+          "type": "string"
+        },
+        "before": {
+          "description": "What the baseline said, in a few words, e.g. `string` or `present in\n20 of 20`. Never a value, except an enum-like one after `redact`.",
+          "type": "string"
+        },
+        "endpoint": {
+          "description": "The endpoint.",
+          "$ref": "#/$defs/Endpoint"
+        },
+        "exchange": {
+          "description": "The exchange it was seen in, when there is one.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExchangeRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "description": "What kind of difference it is.",
+          "$ref": "#/$defs/DriftKind"
+        },
+        "pointer": {
+          "description": "The node of the shape's schema it is at; the root for a drift of the\nwhole response (its status class, its `Content-Type`, its rate-limit\nheaders).",
+          "$ref": "#/$defs/JsonPointer"
+        },
+        "status_class": {
+          "description": "The status class of the baseline shape.",
+          "$ref": "#/$defs/StatusClass"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "endpoint",
+        "status_class",
+        "kind",
+        "pointer",
+        "before",
+        "after"
+      ]
+    },
+    "DriftKind": {
+      "description": "What kind of difference a drift is: one per row of SPEC 2.1's table. The\nseverity each gets by default is named on it.\n\nSPEC 2.1 has one row for \"became nullable or optional\"; it is two kinds\nhere, because a shape keeps absent and null apart (SPEC 3.5) and a\nconsumer may handle one and not the other.",
+      "oneOf": [
+        {
+          "description": "A field was removed: never seen in N consecutive observations (N\nconfigurable, 3 by default). Breaking.",
+          "type": "string",
+          "const": "field_removed"
+        },
+        {
+          "description": "A field's type changed, number to string and object to array among\nthem. Breaking.",
+          "type": "string",
+          "const": "type_changed"
+        },
+        {
+          "description": "A field that was never null became nullable. Breaking for consumers\nthat read it, otherwise risky.",
+          "type": "string",
+          "const": "became_nullable"
+        },
+        {
+          "description": "A field that was present in every observation became optional.\nBreaking for consumers that read it, otherwise risky.",
+          "type": "string",
+          "const": "became_optional"
+        },
+        {
+          "description": "A new value on a field marked enum-like. Risky: exhaustive matches\nbreak.",
+          "type": "string",
+          "const": "new_enum_value"
+        },
+        {
+          "description": "The status code for the same probe changed class. Breaking.",
+          "type": "string",
+          "const": "status_class_changed"
+        },
+        {
+          "description": "The `Content-Type` changed. Breaking.",
+          "type": "string",
+          "const": "content_type_changed"
+        },
+        {
+          "description": "A new field. Additive.",
+          "type": "string",
+          "const": "new_field"
+        },
+        {
+          "description": "A field's format changed (a date format, an id's length). Risky.",
+          "type": "string",
+          "const": "format_changed"
+        },
+        {
+          "description": "The rate-limit headers changed. Info.",
+          "type": "string",
+          "const": "rate_limit_headers_changed"
+        }
+      ]
+    },
+    "Endpoint": {
+      "description": "An endpoint: a method, one space and a path template, e.g. `GET /payments/{id}`.",
+      "type": "string",
+      "pattern": "^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) /[^\\s?#]*$"
+    },
+    "ExchangeRef": {
+      "description": "Where one exchange is kept: a request and its response, scrubbed, in a\n`lunarlight-cassette` file in the store.\n\nThe model holds only the reference, never the exchange: reading the\ncassette is the store's, and this crate has no Lunarlight dependency. A\ncassette rotates out of the store after three months (SPEC 3.8), so a\nreference may outlive what it names; it is evidence, never needed to\nread the finding that carries it.",
+      "type": "object",
+      "properties": {
+        "cassette": {
+          "description": "The cassette's path from the store's root, written with `/`, e.g.\n`cassettes/mollie/2026-12/20261205T050000Z.json`.",
+          "type": "string"
+        },
+        "index": {
+          "description": "The exchange's index in the cassette's `exchanges`, from zero.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "cassette",
+        "index"
+      ]
+    },
+    "FindingId": {
+      "description": "A finding id: ^[0-9a-f]{16}$",
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$"
+    },
+    "FindingState": {
+      "description": "Whether a finding is open, and why it closed.",
+      "oneOf": [
+        {
+          "description": "Open: reported, and still seen. Written `\"open\"`.",
+          "type": "string",
+          "const": "open"
+        },
+        {
+          "description": "Closed, for the reason given. Written `{\"closed\": \"<reason>\"}`.",
+          "type": "object",
+          "properties": {
+            "closed": {
+              "$ref": "#/$defs/CloseReason"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "closed"
+          ]
+        }
+      ]
+    },
+    "JsonPointer": {
+      "description": "A JSON Pointer (RFC 6901); empty for the whole document.",
+      "type": "string",
+      "pattern": "^(/([^~]|~[01])*)*$"
+    },
+    "Origin": {
+      "description": "How Kepler knows of a consumer (SPEC 2).",
+      "oneOf": [
+        {
+          "description": "Declared in the configuration.",
+          "type": "string",
+          "const": "declared"
+        },
+        {
+          "description": "Found from the test cassettes that hold the endpoint.",
+          "type": "string",
+          "const": "discovered"
+        }
+      ]
+    },
+    "ProbeAuth": {
+      "description": "An auth failure of a probe: a finding, not a crash (SPEC 3.4,\n`probe.auth`).",
+      "type": "object",
+      "properties": {
+        "endpoint": {
+          "description": "The endpoint it asked.",
+          "$ref": "#/$defs/Endpoint"
+        },
+        "status": {
+          "description": "The status it was answered with, e.g. 401.",
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "surface": {
+          "description": "The surface the probe was aimed at.",
+          "$ref": "#/$defs/SurfaceId"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "surface",
+        "endpoint",
+        "status"
+      ]
+    },
+    "Registry": {
+      "description": "A registry SDK releases are read from (SPEC 1.3).",
+      "oneOf": [
+        {
+          "description": "npm.",
+          "type": "string",
+          "const": "npm"
+        },
+        {
+          "description": "crates.io.",
+          "type": "string",
+          "const": "crates-io"
+        },
+        {
+          "description": "Packagist.",
+          "type": "string",
+          "const": "packagist"
+        },
+        {
+          "description": "`PyPI`.",
+          "type": "string",
+          "const": "pypi"
+        },
+        {
+          "description": "GitHub Releases.",
+          "type": "string",
+          "const": "github"
+        }
+      ]
+    },
+    "Severity": {
+      "description": "How much a finding matters, least first, so `max` is the worst.\n\nWhich drift or signal gets which severity by default is SPEC 2.1's\ntable; classifying is `kepler-shapes`'s and `kepler-signals`'s, since\nsome rows depend on more than the drift (whether a consumer reads the\nfield, how far off a `Sunset` date is).",
+      "oneOf": [
+        {
+          "description": "Worth knowing; nothing breaks.",
+          "type": "string",
+          "const": "info"
+        },
+        {
+          "description": "Something was added; nothing that worked stops working.",
+          "type": "string",
+          "const": "additive"
+        },
+        {
+          "description": "Something may break: an exhaustive match, a parser of a format.",
+          "type": "string",
+          "const": "risky"
+        },
+        {
+          "description": "Something that worked stops working.",
+          "type": "string",
+          "const": "breaking"
+        }
+      ]
+    },
+    "Signal": {
+      "description": "Something a vendor told the world: one of the five kinds of SPEC 1.3,\nwith the header kind split into its two headers, since they differ in\nseverity (SPEC 2.1).\n\nA signal says what was seen and no more: how severe it is, and whether\nit touches a watched endpoint, is decided by `kepler-signals`.",
+      "oneOf": [
+        {
+          "description": "A `Deprecation` header (RFC 9745) on a response of an endpoint.",
+          "type": "object",
+          "properties": {
+            "date": {
+              "description": "When the endpoint is or was deprecated. RFC 9745 always gives\na date; absent for a vendor still sending the draft's `true`.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "endpoint": {
+              "description": "The endpoint whose response carried it.",
+              "$ref": "#/$defs/Endpoint"
+            },
+            "exchange": {
+              "description": "The exchange it was seen in.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ExchangeRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "deprecation"
+            },
+            "link": {
+              "description": "The `Link: rel=\"deprecation\"` target, when there was one.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "endpoint"
+          ]
+        },
+        {
+          "description": "A `Sunset` header (RFC 8594) on a response of an endpoint.",
+          "type": "object",
+          "properties": {
+            "date": {
+              "description": "When the endpoint stops answering.",
+              "type": "string",
+              "format": "date-time"
+            },
+            "endpoint": {
+              "description": "The endpoint whose response carried it.",
+              "$ref": "#/$defs/Endpoint"
+            },
+            "exchange": {
+              "description": "The exchange it was seen in.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ExchangeRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "sunset"
+            },
+            "link": {
+              "description": "The `Link: rel=\"sunset\"` target, when there was one.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "endpoint",
+            "date"
+          ]
+        },
+        {
+          "description": "A change between two releases of the vendor's published OpenAPI or\nAsyncAPI document.",
+          "type": "object",
+          "properties": {
+            "after": {
+              "description": "What the later release says, in the same words.",
+              "type": "string"
+            },
+            "before": {
+              "description": "What the earlier release said, in a few words.",
+              "type": "string"
+            },
+            "change": {
+              "description": "What kind of change it is.",
+              "$ref": "#/$defs/SpecChange"
+            },
+            "document": {
+              "description": "Where the document is fetched.",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "spec"
+            },
+            "pointer": {
+              "description": "Where in the document the change is.",
+              "$ref": "#/$defs/JsonPointer"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "document",
+            "pointer",
+            "change",
+            "before",
+            "after"
+          ]
+        },
+        {
+          "description": "A changelog entry, from a feed or a watched region of a page.",
+          "type": "object",
+          "properties": {
+            "entry": {
+              "description": "The entry's id: a feed's `id` or `guid`, or the content hash of\na page region.",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "changelog"
+            },
+            "link": {
+              "description": "Where the entry is read in full, when the feed says.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mentions": {
+              "description": "The watched endpoints and fields it mentions, by token match.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "uniqueItems": true
+            },
+            "title": {
+              "description": "The entry's title, or the first line of the region's text diff.",
+              "type": "string"
+            },
+            "url": {
+              "description": "The feed or the page it was read from.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "url",
+            "entry",
+            "title"
+          ]
+        },
+        {
+          "description": "A release of an SDK package.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "sdk"
+            },
+            "package": {
+              "description": "The package.",
+              "type": "string"
+            },
+            "previous": {
+              "description": "The latest version seen before it, when one was.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "registry": {
+              "description": "The registry it was published to.",
+              "$ref": "#/$defs/Registry"
+            },
+            "version": {
+              "description": "The version released.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "registry",
+            "package",
+            "version"
+          ]
+        },
+        {
+          "description": "An incident or a scheduled maintenance on a status page.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "description": "The page's id for it.",
+              "type": "string"
+            },
+            "item": {
+              "description": "Whether it is an incident or a maintenance.",
+              "$ref": "#/$defs/StatusItem"
+            },
+            "kind": {
+              "type": "string",
+              "const": "status"
+            },
+            "page": {
+              "description": "The status page.",
+              "type": "string"
+            },
+            "title": {
+              "description": "Its title.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "page",
+            "item",
+            "id",
+            "title"
+          ]
+        }
+      ]
+    },
+    "SpecChange": {
+      "description": "How a published document changed (SPEC 3.6): the classes of change the\nOpenAPI diff tells apart.",
+      "oneOf": [
+        {
+          "description": "A path or an operation was removed.",
+          "type": "string",
+          "const": "removed_operation"
+        },
+        {
+          "description": "A property was removed from a response.",
+          "type": "string",
+          "const": "removed_response_property"
+        },
+        {
+          "description": "A request property became required, or a required one was added.",
+          "type": "string",
+          "const": "new_required_request_property"
+        },
+        {
+          "description": "A type changed.",
+          "type": "string",
+          "const": "type_changed"
+        },
+        {
+          "description": "An enum lost values.",
+          "type": "string",
+          "const": "enum_narrowed"
+        },
+        {
+          "description": "An operation gained a security requirement.",
+          "type": "string",
+          "const": "new_security_requirement"
+        }
+      ]
+    },
+    "StatusClass": {
+      "description": "The class of an HTTP status: a shape is learned per endpoint and status\nclass (SPEC 3.5), and a change of class is a drift (SPEC 2.1).",
+      "oneOf": [
+        {
+          "description": "`1xx`.",
+          "type": "string",
+          "const": "1xx"
+        },
+        {
+          "description": "`2xx`.",
+          "type": "string",
+          "const": "2xx"
+        },
+        {
+          "description": "`3xx`.",
+          "type": "string",
+          "const": "3xx"
+        },
+        {
+          "description": "`4xx`.",
+          "type": "string",
+          "const": "4xx"
+        },
+        {
+          "description": "`5xx`.",
+          "type": "string",
+          "const": "5xx"
+        }
+      ]
+    },
+    "StatusItem": {
+      "description": "What a status page item is (SPEC 3.6).",
+      "oneOf": [
+        {
+          "description": "An incident.",
+          "type": "string",
+          "const": "incident"
+        },
+        {
+          "description": "A scheduled maintenance.",
+          "type": "string",
+          "const": "maintenance"
+        }
+      ]
+    },
+    "SurfaceId": {
+      "description": "A surface id: ^[a-z0-9][a-z0-9_-]{0,63}$",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+    },
+    "VendorId": {
+      "description": "A vendor id: ^[a-z0-9][a-z0-9_-]{0,63}$",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+    }
+  }
+}

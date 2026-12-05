@@ -9,5 +9,29 @@ repository.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[dependencies]
+# Every stored type is read and written by serde, so a field's name is
+# declared once. `std` is named because the workspace takes serde without it.
+serde = { workspace = true, features = ["derive", "std"] }
+# The published schemas, rendered (src/schema.rs).
+serde_json.workspace = true
+# The published schemas are generated from the types themselves, so the two
+# cannot differ. `jiff02` describes a `Timestamp` as the string serde writes.
+schemars = { workspace = true, features = ["derive", "std", "jiff02"] }
+# Instants (a `Sunset` date, a run's start and end), written as RFC 3339.
+# Nothing here asks for the time: an instant is always handed in.
+jiff = { workspace = true, features = ["serde"] }
+# The digest a finding id is cut from (src/finding.rs).
+sha2.workspace = true
+
+[dev-dependencies]
+# The patterns of the published schemas, checked in the schema test
+# (src/schema.rs) against every document the types write.
+regex.workspace = true
+
+[[example]]
+# The generator behind `just schemas`: one published schema, to stdout.
+name = "schemas"
+
 [lints]
 workspace = true

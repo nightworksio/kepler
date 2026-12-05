@@ -1,0 +1,312 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Run",
+  "description": "One run of `kepler watch`: the probes it made, the signal sources it\nread, the budget each vendor's probes used and the errors it met.\n\nSPEC 3.8 says only \"what ran, budget used, errors\"; this is the least\nthat says each. The findings a run opens and closes are in\n`findings.json` and in the run's pull request, and are not repeated\nhere. The instants are handed in by whoever ran it, through a clock:\nnothing here reads the time.",
+  "type": "object",
+  "properties": {
+    "budget": {
+      "description": "The requests each vendor's probes used, of the run's budget.",
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[a-z0-9][a-z0-9_-]{0,63}$": {
+          "$ref": "#/$defs/Budget"
+        }
+      }
+    },
+    "errors": {
+      "description": "What went wrong, in the order it did.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RunError"
+      }
+    },
+    "finished": {
+      "description": "When it finished.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "id": {
+      "description": "The run's id, which is also its file name.",
+      "$ref": "#/$defs/RunId"
+    },
+    "probes": {
+      "description": "The probes it made, in the order it made them.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProbeOutcome"
+      }
+    },
+    "sources": {
+      "description": "The signal sources it read, in the order it read them.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SourceOutcome"
+      }
+    },
+    "started": {
+      "description": "When it started.",
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "started",
+    "finished"
+  ],
+  "$defs": {
+    "Budget": {
+      "description": "The requests one vendor's probes used in a run, and how many they were\nallowed (SPEC 3.4: a per-run budget).",
+      "type": "object",
+      "properties": {
+        "limit": {
+          "description": "The requests allowed.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "used": {
+          "description": "The requests made.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "used",
+        "limit"
+      ]
+    },
+    "Endpoint": {
+      "description": "An endpoint: a method, one space and a path template, e.g. `GET /payments/{id}`.",
+      "type": "string",
+      "pattern": "^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) /[^\\s?#]*$"
+    },
+    "ProbeOutcome": {
+      "description": "One probe a run made.",
+      "type": "object",
+      "properties": {
+        "endpoint": {
+          "description": "The endpoint it asked.",
+          "$ref": "#/$defs/Endpoint"
+        },
+        "status": {
+          "description": "The status it was answered with; absent when no answer came.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "surface": {
+          "description": "The surface it was aimed at.",
+          "$ref": "#/$defs/SurfaceId"
+        },
+        "vendor": {
+          "description": "The vendor.",
+          "$ref": "#/$defs/VendorId"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "vendor",
+        "surface",
+        "endpoint"
+      ]
+    },
+    "Registry": {
+      "description": "A registry SDK releases are read from (SPEC 1.3).",
+      "oneOf": [
+        {
+          "description": "npm.",
+          "type": "string",
+          "const": "npm"
+        },
+        {
+          "description": "crates.io.",
+          "type": "string",
+          "const": "crates-io"
+        },
+        {
+          "description": "Packagist.",
+          "type": "string",
+          "const": "packagist"
+        },
+        {
+          "description": "`PyPI`.",
+          "type": "string",
+          "const": "pypi"
+        },
+        {
+          "description": "GitHub Releases.",
+          "type": "string",
+          "const": "github"
+        }
+      ]
+    },
+    "RunError": {
+      "description": "Something that went wrong in a run without stopping it.\n\nThe message is written to disk with the run, so it passes through\n`redact` before the store writes it, as every byte does (AGENTS.md\nrule 1).",
+      "type": "object",
+      "properties": {
+        "message": {
+          "description": "What went wrong.",
+          "type": "string"
+        },
+        "vendor": {
+          "description": "The vendor it concerns, when it concerns one.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VendorId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "message"
+      ]
+    },
+    "RunId": {
+      "description": "A run id: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+    },
+    "SignalSource": {
+      "description": "Where a vendor's signals are read (SPEC 3.3 `[[vendor.signal]]`, 3.6).",
+      "oneOf": [
+        {
+          "description": "The vendor's published OpenAPI or AsyncAPI document, diffed release\nby release. SPEC 3.3 shows no example; `spec` is the kind's name here.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "spec"
+            },
+            "url": {
+              "description": "Where the document is fetched.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "url"
+          ]
+        },
+        {
+          "description": "A changelog: a feed (RSS or Atom) when `select` is absent, otherwise\nthe region of an HTML page that the CSS selector picks.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "changelog"
+            },
+            "select": {
+              "description": "The CSS selector of the watched region of a page.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "url": {
+              "description": "The feed or the page.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "url"
+          ]
+        },
+        {
+          "description": "Releases of one SDK package.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "sdk"
+            },
+            "package": {
+              "description": "The package's name there, e.g. `mollie/mollie-api-php`, or\n`owner/repo` on GitHub.",
+              "type": "string"
+            },
+            "registry": {
+              "description": "The registry the package is published to.",
+              "$ref": "#/$defs/Registry"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "registry",
+            "package"
+          ]
+        },
+        {
+          "description": "A status page: Atlassian Statuspage's JSON API, otherwise its feed.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "status"
+            },
+            "url": {
+              "description": "The status page.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "url"
+          ]
+        }
+      ]
+    },
+    "SourceOutcome": {
+      "description": "One signal source a run read.",
+      "type": "object",
+      "properties": {
+        "signals": {
+          "description": "How many signals it gave.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "source": {
+          "description": "The source, as the configuration declares it.",
+          "$ref": "#/$defs/SignalSource"
+        },
+        "vendor": {
+          "description": "The vendor.",
+          "$ref": "#/$defs/VendorId"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "vendor",
+        "source",
+        "signals"
+      ]
+    },
+    "SurfaceId": {
+      "description": "A surface id: ^[a-z0-9][a-z0-9_-]{0,63}$",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+    },
+    "VendorId": {
+      "description": "A vendor id: ^[a-z0-9][a-z0-9_-]{0,63}$",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+    }
+  }
+}

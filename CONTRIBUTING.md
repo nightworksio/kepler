@@ -35,10 +35,13 @@ you open a pull request. Each step is a recipe of its own:
 | `just typos` | spelling |
 | `just workflows` | actionlint, zizmor and shellcheck over `.github` |
 
-Three recipes are not part of the gate. `just links` checks every link in
-the Markdown and asks the network. `just fuzz` and `just e2e` say what will
-live there and fail until it does: the fuzz targets arrive with TODO S2.1,
-S3.1 and S3.3, the end-to-end suite with S2.2.
+Four recipes are not part of the gate. `just schemas` rewrites the JSON
+Schemas under `schemas/` from the types of `kepler-model`; `just test` fails
+while a checked-in schema differs from what the types generate, so a change
+to a stored type runs it and commits the result. `just links` checks every
+link in the Markdown and asks the network. `just fuzz` and `just e2e` say
+what will live there and fail until it does: the fuzz targets arrive with
+TODO S2.1, S3.1 and S3.3, the end-to-end suite with S2.2.
 
 Each tool reads its configuration from the repository's root: `clippy.toml`,
 `rustfmt.toml`, `deny.toml`, `typos.toml`, `lychee.toml`, `cliff.toml` and
