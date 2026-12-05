@@ -51,6 +51,15 @@ jiff = { version = "0.2", default-features = false, features = ["std"] }
 # The digest a finding id is cut from (SPEC 3.7). Pure Rust, so it builds for
 # both wasm32 targets, and on 0.11 as Lunarlight is.
 sha2 = { version = "0.11", default-features = false }
+# `kepler.toml`, read with the span of every value, so each error names its
+# line and column. Reading only: Kepler never writes the file back.
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
+# The URLs of `kepler.toml` (a surface's base, a signal's page), checked as
+# the egress policy will read them; on 2 as Lunarlight is.
+url = { version = "2", default-features = false, features = ["std"] }
+# The import and consumer globs: checked when the configuration is read, and
+# matched against the disk by the doctor (`kepler-config` only).
+glob = "0.3"
 # The `pattern` and `patternProperties` of the published schemas, checked
 # against the documents the types write. A dev-dependency only. `\s` asks for
 # the Unicode classes of Perl; nothing else is taken.

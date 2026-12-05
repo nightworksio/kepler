@@ -42,7 +42,7 @@ Lunarlight lacks, it goes into Lunarlight first (AGENTS.md):
 
 - [x] **S1.1 `kepler-model`**: the types in SPEC §2 with serde + schemars.
       Generate `schemas/{shape,finding,run}.schema.json` and check them in CI.
-- [ ] **S1.2 `kepler-config`**: `kepler.toml` as in SPEC §3.3,
+- [x] **S1.2 `kepler-config`**: `kepler.toml` as in SPEC §3.3,
       `deny_unknown_fields`, validation that names the line and the fix (through
       `lunarlight-problem`), and `kepler doctor` checks (secrets resolvable,
       surfaces reachable, globs match) emitting the `lunarlight-doctor` report.

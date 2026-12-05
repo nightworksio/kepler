@@ -9,5 +9,49 @@ repository.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[dependencies]
+# What a valid configuration is made of: vendors, surfaces, endpoints,
+# signal sources and consumers.
+kepler-model.workspace = true
+# The file is read into types of this crate. `std` is named because the
+# workspace takes serde without it.
+serde = { workspace = true, features = ["derive", "std"] }
+# The file itself, with the span of every value.
+toml.workspace = true
+# A surface's base and every other URL, checked when they are read.
+url.workspace = true
+# The import and consumer globs: checked when read, matched by the doctor.
+glob.workspace = true
+# Every error is a problem with a code, what happened, what it means and
+# what to do (src/codes.rs).
+lunarlight-problem.workspace = true
+# The doctor's report, in the format every NightWorks doctor shares. The
+# workspace turns on `problem`, so a problem becomes a finding.
+lunarlight-doctor.workspace = true
+# The port the secrets check reads through. It never holds a value longer
+# than the check, and never prints one.
+lunarlight-secret.workspace = true
+# The request the reachability check sends, and why nothing answered it,
+# explained.
+lunarlight-http = { workspace = true, features = ["problem"] }
+# Each surface's egress policy: outward only, unless it is marked internal.
+lunarlight-egress.workspace = true
+# The client the reachability check sends through, held to that policy.
+# It brings reqwest and tokio: see this crate's row in kepler-arch's table.
+lunarlight-egress-reqwest = { workspace = true, features = ["problem"] }
+
+[dev-dependencies]
+# Fakes of the secrets port, the HTTP port and the resolver, so no test
+# reads the environment or reaches the network.
+lunarlight-testkit.workspace = true
+# The error index (errors.json, ERRORS.md), held to the codes in a test.
+lunarlight-problem = { workspace = true, features = ["index"] }
+# The doctor's report, read back in the tests as its JSON.
+serde_json.workspace = true
+
+[[example]]
+# The generator behind `just errors`: the error index or its page, to stdout.
+name = "errors"
+
 [lints]
 workspace = true
