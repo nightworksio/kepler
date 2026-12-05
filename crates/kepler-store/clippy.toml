@@ -1,0 +1,57 @@
+# Six of the workspace's bans are lifted here, and the row of kepler-store in
+# crates/kepler-arch/src/table.rs names them; kepler-arch checks that this
+# file is the workspace's less exactly those six. The store is the one crate
+# that writes the disk (SPEC 3.8), and only its src/disk.rs uses them:
+#
+# - `std::fs::File`: a temp file is made, written and flushed, a file is
+#   read, and on Unix a directory is opened to flush the rename in it;
+# - `std::fs::create_dir_all`: a file's directories are made before it;
+# - `std::fs::rename`: the temp file takes the target's place, atomically;
+# - `std::fs::read_dir`: shapes, cassettes and documents are listed;
+# - `std::fs::remove_file` and `std::fs::remove_dir`: rotation removes the
+#   cassettes of a month, then its empty directory.
+#
+# `std::fs::write` stays banned, so no write goes around the temp file and the
+# rename, and so does `remove_dir_all`, so rotation removes only what it lists.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+# Names that are written in prose as their owners write them.
+doc-valid-idents = ["NightWorks", "NightWorksIO", "OpenAPI", "AsyncAPI", "TypeSpec", ".."]
+
+disallowed-methods = [
+  { path = "std::env::args", reason = "argv belongs to the binary" },
+  { path = "std::env::args_os", reason = "argv belongs to the binary" },
+  { path = "std::env::var", reason = "the environment is read through Secrets" },
+  { path = "std::env::var_os", reason = "the environment is read through Secrets" },
+  { path = "std::env::vars", reason = "the environment is read through Secrets" },
+  { path = "std::env::vars_os", reason = "the environment is read through Secrets" },
+  { path = "std::env::set_var", reason = "the environment belongs to the binary" },
+  { path = "std::env::remove_var", reason = "the environment belongs to the binary" },
+  { path = "std::env::current_dir", reason = "the working directory belongs to the binary" },
+  { path = "std::env::set_current_dir", reason = "the working directory belongs to the binary" },
+  { path = "std::env::temp_dir", reason = "the filesystem belongs to the caller" },
+  { path = "std::fs::read", reason = "a file of the store is read through src/disk.rs" },
+  { path = "std::fs::read_to_string", reason = "a file of the store is read through src/disk.rs" },
+  { path = "std::fs::write", reason = "a write goes through a temp file and a rename, in src/disk.rs" },
+  { path = "std::fs::copy", reason = "a write goes through a temp file and a rename, in src/disk.rs" },
+  { path = "std::fs::create_dir", reason = "the filesystem belongs to the caller" },
+  { path = "std::fs::metadata", reason = "the filesystem belongs to the caller" },
+  { path = "std::fs::remove_dir_all", reason = "rotation removes only the files it lists" },
+  { path = "std::net::ToSocketAddrs::to_socket_addrs", reason = "names are resolved by an egress adapter" },
+  { path = "std::process::exit", reason = "a library never ends the process" },
+  { path = "std::process::abort", reason = "a library never ends the process" },
+  { path = "std::thread::sleep", reason = "waiting is done through a timer" },
+  { path = "std::thread::spawn", reason = "a library starts no thread" },
+  { path = "std::time::Instant::now", reason = "time is read through a clock" },
+  { path = "std::time::Instant::elapsed", reason = "time is read through a clock" },
+  { path = "std::time::SystemTime::now", reason = "time is read through a clock" },
+]
+disallowed-types = [
+  { path = "std::fs::OpenOptions", reason = "a file is made new, with File::create_new, in src/disk.rs" },
+  { path = "std::net::TcpListener", reason = "the network is reached through an egress policy" },
+  { path = "std::net::TcpStream", reason = "the network is reached through an egress policy" },
+  { path = "std::net::UdpSocket", reason = "the network is reached through an egress policy" },
+  { path = "std::process::Command", reason = "a library spawns no process" },
+]

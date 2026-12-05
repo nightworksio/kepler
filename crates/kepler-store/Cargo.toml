@@ -9,5 +9,30 @@ repository.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[dependencies]
+# Instants: a run's start and end, and the month a cassette is filed under.
+jiff.workspace = true
+kepler-model.workspace = true
+# Cassettes are read and written in Lunarlight's format, and only one that
+# went through its scrub and leak gate is written (AGENTS.md rule 1).
+lunarlight-cassette.workspace = true
+# Every "now": a run's start and end, and what rotation keeps.
+lunarlight-clock.workspace = true
+# The last check on every file, for the secrets the run knows, and the
+# scrubbing of the free text a run record holds.
+lunarlight-redact.workspace = true
+lunarlight-secret.workspace = true
+serde = { workspace = true, features = ["derive", "std"] }
+# Every JSON file is written through one canonical form (src/render.rs).
+serde_json.workspace = true
+# `templates.toml`.
+toml.workspace = true
+
+[dev-dependencies]
+# The injected clock, set by the tests.
+lunarlight-testkit = { workspace = true, features = ["clock"] }
+# A directory of its own for each test.
+tempfile.workspace = true
+
 [lints]
 workspace = true

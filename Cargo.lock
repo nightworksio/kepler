@@ -265,6 +265,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
+name = "errno"
+version = "0.3.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "fastrand"
+version = "2.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -714,12 +730,31 @@ version = "0.0.0"
 [[package]]
 name = "kepler-store"
 version = "0.0.0"
+dependencies = [
+ "jiff",
+ "kepler-model",
+ "lunarlight-cassette",
+ "lunarlight-clock",
+ "lunarlight-redact",
+ "lunarlight-secret",
+ "lunarlight-testkit",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml",
+]
 
 [[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+
+[[package]]
+name = "linux-raw-sys"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "litemap"
@@ -732,6 +767,23 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+
+[[package]]
+name = "lunarlight-cassette"
+version = "0.0.0"
+source = "git+https://github.com/nightworksio/lunarlight?rev=8c235a2#8c235a232817688fa7e11ad9cd498b5fc6b3b3d2"
+dependencies = [
+ "aho-corasick",
+ "base64",
+ "form_urlencoded",
+ "jiff",
+ "lunarlight-clock",
+ "lunarlight-http",
+ "lunarlight-redact",
+ "lunarlight-secret",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "lunarlight-clock"
@@ -805,6 +857,18 @@ version = "0.0.0"
 source = "git+https://github.com/nightworksio/lunarlight?rev=8c235a2#8c235a232817688fa7e11ad9cd498b5fc6b3b3d2"
 dependencies = [
  "getrandom 0.4.3",
+]
+
+[[package]]
+name = "lunarlight-redact"
+version = "0.0.0"
+source = "git+https://github.com/nightworksio/lunarlight?rev=8c235a2#8c235a232817688fa7e11ad9cd498b5fc6b3b3d2"
+dependencies = [
+ "aho-corasick",
+ "lunarlight-secret",
+ "regex",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1076,6 +1140,19 @@ dependencies = [
  "sha2",
  "signature",
  "zeroize",
+]
+
+[[package]]
+name = "rustix"
+version = "1.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
+dependencies = [
+ "bitflags",
+ "errno",
+ "libc",
+ "linux-raw-sys",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1358,6 +1435,19 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "tempfile"
+version = "3.27.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
+dependencies = [
+ "fastrand",
+ "getrandom 0.4.3",
+ "once_cell",
+ "rustix",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
