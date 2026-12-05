@@ -100,6 +100,12 @@ const fn host(name: &'static str, layer: Layer) -> Component {
 pub const COMPONENTS: &[Component] = &[
     core("kepler-model", Layer::Model),
     core("kepler-shapes", Layer::Foundation),
+    // Parsing reaches nothing: the text is handed in. The doctor checks
+    // reach the network through `lunarlight-egress-reqwest`, which brings
+    // reqwest and tokio (one read-only GET per surface, held to the
+    // surface's egress policy), and read directories through `glob`, to
+    // match the import and consumer globs. Neither lifts a ban: both are
+    // reached through those crates, never through `std::fs` or `std::net`.
     host("kepler-config", Layer::Foundation),
     host("kepler-store", Layer::Foundation),
     host("kepler-capture", Layer::Gather),

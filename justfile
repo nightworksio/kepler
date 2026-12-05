@@ -78,6 +78,21 @@ schemas:
         echo "schemas: schemas/${name}.schema.json"
     done
 
+# Not part of `ci`: it rewrites files. `just test` holds `errors.json` and
+# `ERRORS.md` to the problem codes Kepler declares, and refuses a published
+# code that is removed or given to another problem.
+
+# Rewrite the error index from the codes of kepler-config.
+errors:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cargo build --quiet --locked -p kepler-config --example errors
+    printf json | cargo run --quiet --locked -p kepler-config --example errors > errors.json.new
+    printf page | cargo run --quiet --locked -p kepler-config --example errors > ERRORS.md.new
+    mv errors.json.new errors.json
+    mv ERRORS.md.new ERRORS.md
+    echo "errors: errors.json, ERRORS.md"
+
 # Not part of `ci`: it asks the network.
 
 # Every link in the Markdown.
