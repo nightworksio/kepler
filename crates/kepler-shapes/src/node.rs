@@ -10,18 +10,24 @@
 //! What a node needs that depends on more than one observation (whether a
 //! property is required, the format, whether it is an enum candidate) is
 //! decided only when it is finished, from the merged counts.
+//!
+//! One decision is made while merging: an object with more than
+//! `PROPERTIES_CAP` names is folded, its properties merged into
+//! `additionalProperties` for good. Whether a node is folded is a function
+//! of the set of names its observations had (folded exactly when that set
+//! is larger than the cap), and folding is a merge, so this too is the same
+//! in any order and grouping.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use kepler_model::{
     CARDINALITY_CAP, ENUM_MAX_CARDINALITY, ENUM_MIN_SAMPLES, ENUM_VALUES_CAP, Format, JsonType,
-    Literal, Node, Stats, TypeCounts, TypeSet,
+    Literal, Node, PROPERTIES_CAP, Stats, TypeCounts, TypeSet,
 };
 use serde_json::{Map, Number, Value};
 use sha2::{Digest, Sha256};
 
 use crate::format;
-use crate::keys::id_like;
 use crate::options::Options;
 
 /// What is kept of one node of the schema across its observations.
@@ -39,6 +45,9 @@ pub(crate) struct NodeSketch {
     enum_like: bool,
     literals: Literals,
     properties: BTreeMap<String, NodeSketch>,
+    /// Whether the object had more than `PROPERTIES_CAP` names, so that
+    /// `properties` is empty and every value is under `additional`.
+    folded: bool,
     additional: Option<Box<NodeSketch>>,
     items: Option<Box<NodeSketch>>,
 }
@@ -78,7 +87,7 @@ impl NodeSketch {
             Value::Object(fields) => {
                 types.object = types.object.saturating_add(1);
                 for (name, field) in fields {
-                    if id_like(name) {
+                    if self.folded || !options.field_name(name) {
                         self.additional
                             .get_or_insert_default()
                             .observe(field, None, options);
@@ -90,6 +99,7 @@ impl NodeSketch {
                         );
                     }
                 }
+                self.fold_over_the_cap();
             }
         }
         if let Some(fingerprint) = fingerprint(value) {
@@ -119,8 +129,41 @@ impl NodeSketch {
                 }
             }
         }
+        self.folded |= other.folded;
         merge_child(&mut self.additional, other.additional.as_deref());
         merge_child(&mut self.items, other.items.as_deref());
+        self.fold_over_the_cap();
+    }
+
+    /// Folds the node when it is folded or has more than `PROPERTIES_CAP`
+    /// names: every property's sketch is merged into `additional`, as if
+    /// its values had been observed there.
+    ///
+    /// A value observed under `additional` has no name, so it is never
+    /// enum-like; a property's sketch forgets that it was before it is
+    /// merged in, and the result is the sketch those values would have made
+    /// had they been observed there from the start.
+    fn fold_over_the_cap(&mut self) {
+        if !self.folded && self.properties.len() <= PROPERTIES_CAP {
+            return;
+        }
+        self.folded = true;
+        for (_, mut property) in std::mem::take(&mut self.properties) {
+            property.forget_enum_like();
+            merge_child(&mut self.additional, Some(&property));
+        }
+    }
+
+    /// Clears what observing under an enum-like name adds: the flag and the
+    /// values, on the node and down the items of its arrays, which inherit
+    /// the name. The node's own properties have names of their own, and
+    /// keep what they had.
+    fn forget_enum_like(&mut self) {
+        self.enum_like = false;
+        self.literals = Literals::default();
+        if let Some(items) = &mut self.items {
+            items.forget_enum_like();
+        }
     }
 
     /// How many times the node was there.

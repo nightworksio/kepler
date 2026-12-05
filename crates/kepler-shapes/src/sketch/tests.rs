@@ -2,14 +2,14 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use kepler_model::{
-    CARDINALITY_CAP, ENUM_VALUES_CAP, Endpoint, Format, JsonType, Literal, Node, Shape,
-    StatusClass, TypeCounts, VendorId,
+    CARDINALITY_CAP, ENUM_VALUES_CAP, Endpoint, Format, JsonType, Literal, Node, PROPERTIES_CAP,
+    Shape, StatusClass, TypeCounts, VendorId,
 };
 use lunarlight_redact::Redactor;
-use proptest::collection::{btree_map, vec};
+use proptest::collection::{btree_map, btree_set, vec};
 use proptest::prelude::*;
 use proptest::sample::select;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::{Response, Sketch, infer};
 use crate::Options;
@@ -97,6 +97,16 @@ const STRINGS: &[&str] = &[
     "ghp_0123456789abcdefghijABCDEFGHIJ012345",
 ];
 
+/// Keys that are data, not names: each must stay out of every shape.
+const DATA_KEYS: &[&str] = &[
+    "alice@example.org",
+    "https://example.org/hook",
+    "ghp_0123456789abcdefghijABCDEFGHIJ012345",
+    "DE89370400440532013000",
+    "2025-01-31",
+    "has space",
+];
+
 const KEYS: &[&str] = &[
     "id",
     "status",
@@ -105,10 +115,18 @@ const KEYS: &[&str] = &[
     "name",
     "data",
     "createdAt",
+    "x-foo",
+    "@type",
+    "$ref",
     "42",
     "175928847299117063",
-    "2026-12-05",
     "tr_WDqYK6vllg",
+    "alice@example.org",
+    "https://example.org/hook",
+    "ghp_0123456789abcdefghijABCDEFGHIJ012345",
+    "DE89370400440532013000",
+    "2025-01-31",
+    "has space",
 ];
 
 const MEDIA_TYPES: &[&str] = &[
@@ -173,89 +191,213 @@ fn responses() -> impl Strategy<Value = Vec<Owned>> {
     vec(response(), 0..12)
 }
 
+/// A body whose `wide` object has 180 to 279 of 300 names, beside an
+/// enum-like field, an enum-like array and a named object: one body may be
+/// over `PROPERTIES_CAP` or under it, and two together are mostly over, so
+/// merges cross the cap in every order.
+fn wide_body() -> impl Strategy<Value = Value> {
+    (
+        btree_set(0_usize..300, 180..280),
+        select(STRINGS),
+        select(STRINGS),
+        select(KEYS),
+    )
+        .prop_map(|(names, status, kind, extra)| {
+            let mut wide = Map::new();
+            for name in names {
+                wide.insert(format!("f{name:03}"), json!(name % 7));
+            }
+            wide.insert("status".to_owned(), json!(status));
+            wide.insert("type".to_owned(), json!([kind]));
+            wide.insert(extra.to_owned(), json!({"status": status, "n": 1}));
+            json!({"wide": wide, "status": status})
+        })
+}
+
+fn wide_responses() -> impl Strategy<Value = Vec<Owned>> {
+    vec(wide_body().prop_map(Owned::body), 0..4)
+}
+
+/// The laws of `Sketch`, each over responses of a generator; the proptests
+/// below run them over ordinary bodies and over bodies near and over the
+/// property cap.
+fn commutative(a: &[Owned], b: &[Owned]) -> Result<(), TestCaseError> {
+    let (a, b) = (fold(a), fold(b));
+    prop_assert_eq!(merged(&a, &b), merged(&b, &a));
+    Ok(())
+}
+
+fn associative(a: &[Owned], b: &[Owned], c: &[Owned]) -> Result<(), TestCaseError> {
+    let (a, b, c) = (fold(a), fold(b), fold(c));
+    prop_assert_eq!(merged(&merged(&a, &b), &c), merged(&a, &merged(&b, &c)));
+    Ok(())
+}
+
+fn identity(a: &[Owned]) -> Result<(), TestCaseError> {
+    let a = fold(a);
+    prop_assert_eq!(merged(&Sketch::new(), &a), a.clone());
+    prop_assert_eq!(merged(&a, &Sketch::new()), a);
+    Ok(())
+}
+
+fn adding_is_merging(a: &[Owned]) -> Result<(), TestCaseError> {
+    let names: Vec<Vec<&str>> = a
+        .iter()
+        .map(|owned| owned.header_names.iter().map(String::as_str).collect())
+        .collect();
+    let folded = infer(
+        a.iter().zip(&names).map(|(owned, names)| Response {
+            body: owned.body.as_ref(),
+            content_type: owned.content_type.as_deref(),
+            header_names: names,
+        }),
+        &OPTIONS,
+    );
+    prop_assert_eq!(folded, fold(a));
+    Ok(())
+}
+
+fn order_free(a: &[Owned], shuffled: &[Owned]) -> Result<(), TestCaseError> {
+    let (forward, other) = (fold(a), fold(shuffled));
+    prop_assert_eq!(&forward, &other);
+    prop_assert_eq!(bytes(&forward), bytes(&other));
+    Ok(())
+}
+
+/// Cuts the responses into runs, sketches each run, and merges the runs
+/// from the last to the first, as a tree would.
+fn grouping_free(a: &[Owned], cuts: &[prop::sample::Index]) -> Result<(), TestCaseError> {
+    let mut at: Vec<usize> = cuts.iter().map(|cut| cut.index(a.len() + 1)).collect();
+    at.extend([0, a.len()]);
+    at.sort_unstable();
+    let runs: Vec<Sketch> = at.windows(2).map(|w| fold(&a[w[0]..w[1]])).collect();
+    let grouped: Sketch = runs.into_iter().rev().collect();
+    prop_assert_eq!(bytes(&grouped), bytes(&fold(a)));
+    Ok(())
+}
+
+fn doubling(a: &[Owned]) -> Result<(), TestCaseError> {
+    let a = fold(a);
+    let twice = merged(&a, &a);
+    prop_assert_eq!(&twice, &a.doubled());
+
+    let (once, twice) = (shape(&a), shape(&twice));
+    prop_assert_eq!(structure(&once.schema), structure(&twice.schema));
+    prop_assert_eq!(once.rate_limit_headers, twice.rate_limit_headers);
+    prop_assert_eq!(
+        once.media_types.keys().collect::<Vec<_>>(),
+        twice.media_types.keys().collect::<Vec<_>>()
+    );
+    counts_doubled(&once.schema, &twice.schema)
+}
+
+fn rules(a: &[Owned]) -> Result<(), TestCaseError> {
+    let sketch = fold(a);
+    let schema = sketch.schema();
+    prop_assert_eq!(schema.stats.seen, sketch.responses());
+    prop_assert_eq!(schema.stats.present, sketch.bodies());
+    holds(&schema, false)?;
+    let written = String::from_utf8(bytes(&sketch)).unwrap();
+    for key in DATA_KEYS {
+        prop_assert!(!written.contains(key), "{} reached a shape", key);
+    }
+    Ok(())
+}
+
+fn shuffled<S: Strategy<Value = Vec<Owned>>>(
+    responses: S,
+) -> impl Strategy<Value = (Vec<Owned>, Vec<Owned>)> {
+    responses.prop_flat_map(|a| (Just(a.clone()), Just(a).prop_shuffle()))
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(512))]
 
     #[test]
     fn merge_is_commutative(a in responses(), b in responses()) {
-        let (a, b) = (fold(&a), fold(&b));
-        prop_assert_eq!(merged(&a, &b), merged(&b, &a));
+        commutative(&a, &b)?;
     }
 
     #[test]
     fn merge_is_associative(a in responses(), b in responses(), c in responses()) {
-        let (a, b, c) = (fold(&a), fold(&b), fold(&c));
-        prop_assert_eq!(merged(&merged(&a, &b), &c), merged(&a, &merged(&b, &c)));
+        associative(&a, &b, &c)?;
     }
 
     #[test]
     fn the_empty_sketch_is_the_identity(a in responses()) {
-        let a = fold(&a);
-        prop_assert_eq!(merged(&Sketch::new(), &a), a.clone());
-        prop_assert_eq!(merged(&a, &Sketch::new()), a);
+        identity(&a)?;
     }
 
     #[test]
     fn adding_a_response_is_merging_its_sketch(a in responses()) {
-        let names: Vec<Vec<&str>> = a
-            .iter()
-            .map(|owned| owned.header_names.iter().map(String::as_str).collect())
-            .collect();
-        let folded = infer(
-            a.iter().zip(&names).map(|(owned, names)| Response {
-                body: owned.body.as_ref(),
-                content_type: owned.content_type.as_deref(),
-                header_names: names,
-            }),
-            &OPTIONS,
-        );
-        prop_assert_eq!(folded, fold(&a));
+        adding_is_merging(&a)?;
     }
 
     #[test]
-    fn any_order_gives_the_same_bytes(
-        (a, shuffled) in responses().prop_flat_map(|a| (Just(a.clone()), Just(a).prop_shuffle())),
-    ) {
-        let (forward, other) = (fold(&a), fold(&shuffled));
-        prop_assert_eq!(&forward, &other);
-        prop_assert_eq!(bytes(&forward), bytes(&other));
+    fn any_order_gives_the_same_bytes((a, b) in shuffled(responses())) {
+        order_free(&a, &b)?;
     }
 
     #[test]
     fn any_grouping_gives_the_same_bytes(a in responses(), cuts in vec(any::<prop::sample::Index>(), 0..4)) {
-        // Cut the responses into runs, sketch each run, and merge the runs
-        // from the last to the first, as a tree would.
-        let mut at: Vec<usize> = cuts.iter().map(|cut| cut.index(a.len() + 1)).collect();
-        at.extend([0, a.len()]);
-        at.sort_unstable();
-        let runs: Vec<Sketch> = at.windows(2).map(|w| fold(&a[w[0]..w[1]])).collect();
-        let grouped: Sketch = runs.into_iter().rev().collect();
-        prop_assert_eq!(bytes(&grouped), bytes(&fold(&a)));
+        grouping_free(&a, &cuts)?;
     }
 
     #[test]
     fn merging_a_sketch_with_itself_doubles_its_counts_and_nothing_else(a in responses()) {
-        let a = fold(&a);
-        let twice = merged(&a, &a);
-        prop_assert_eq!(&twice, &a.doubled());
-
-        let (once, twice) = (shape(&a), shape(&twice));
-        prop_assert_eq!(structure(&once.schema), structure(&twice.schema));
-        prop_assert_eq!(once.rate_limit_headers, twice.rate_limit_headers);
-        prop_assert_eq!(
-            once.media_types.keys().collect::<Vec<_>>(),
-            twice.media_types.keys().collect::<Vec<_>>()
-        );
-        counts_doubled(&once.schema, &twice.schema)?;
+        doubling(&a)?;
     }
 
     #[test]
     fn every_shape_keeps_the_rules_of_spec_3_5(a in responses()) {
-        let sketch = fold(&a);
-        let schema = sketch.schema();
-        prop_assert_eq!(schema.stats.seen, sketch.responses());
-        prop_assert_eq!(schema.stats.present, sketch.bodies());
-        holds(&schema, false)?;
+        rules(&a)?;
+    }
+}
+
+// The same laws where objects are near and over `PROPERTIES_CAP`, so that
+// folding is met in every order and grouping. Fewer cases: each body has
+// some 250 keys.
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    #[test]
+    fn over_the_cap_merge_is_commutative(a in wide_responses(), b in wide_responses()) {
+        commutative(&a, &b)?;
+    }
+
+    #[test]
+    fn over_the_cap_merge_is_associative(a in wide_responses(), b in wide_responses(), c in wide_responses()) {
+        associative(&a, &b, &c)?;
+    }
+
+    #[test]
+    fn over_the_cap_the_empty_sketch_is_the_identity(a in wide_responses()) {
+        identity(&a)?;
+    }
+
+    #[test]
+    fn over_the_cap_adding_a_response_is_merging_its_sketch(a in wide_responses()) {
+        adding_is_merging(&a)?;
+    }
+
+    #[test]
+    fn over_the_cap_any_order_gives_the_same_bytes((a, b) in shuffled(wide_responses())) {
+        order_free(&a, &b)?;
+    }
+
+    #[test]
+    fn over_the_cap_any_grouping_gives_the_same_bytes(a in wide_responses(), cuts in vec(any::<prop::sample::Index>(), 0..4)) {
+        grouping_free(&a, &cuts)?;
+    }
+
+    #[test]
+    fn over_the_cap_merging_a_sketch_with_itself_doubles_its_counts(a in wide_responses()) {
+        doubling(&a)?;
+    }
+
+    #[test]
+    fn over_the_cap_every_shape_keeps_the_rules_of_spec_3_5(a in wide_responses()) {
+        rules(&a)?;
     }
 }
 
@@ -335,8 +477,9 @@ fn holds(node: &Node, enum_like: bool) -> Result<(), TestCaseError> {
             .iter()
             .all(|name| node.properties.contains_key(name))
     );
+    prop_assert!(node.properties.len() <= PROPERTIES_CAP);
     for (name, property) in &node.properties {
-        prop_assert!(!crate::id_like(name));
+        prop_assert!(OPTIONS.field_name(name), "{} was kept as a name", name);
         prop_assert_eq!(property.stats.seen, types.object);
         prop_assert_eq!(
             node.required.contains(name),
@@ -750,3 +893,125 @@ const WRITTEN: &str = r#"{
     }
   }
 }"#;
+
+#[test]
+fn keys_that_are_data_never_reach_a_shape() {
+    let body = json!({
+        "subscribers": {
+            "alice@example.org": {"since": "2026-12-05"},
+            "bob@example.org": {"since": "2026-11-05"}
+        },
+        "webhooks": {"https://example.org/hook": true, "urn:isbn:0451450523": false},
+        "tokens": {"ghp_0123456789abcdefghijABCDEFGHIJ012345": "repo"},
+        "accounts": {"NL91ABNA0417164300": 1, "DE89370400440532013000": 2},
+        "daily": {"2026-12-05": 7, "2026-12-05T05:00:00Z": 8},
+        "rates": {"EUR": 1, "USD": 1},
+        "labels": {"needs review": 1, "2fa": 2, "a/b": 3}
+    });
+    let sketch = infer([Response::with_body(&body)], &OPTIONS);
+    let written = String::from_utf8(bytes(&sketch)).unwrap();
+    for key in [
+        "alice@example.org",
+        "bob@example.org",
+        "example.org",
+        "urn:isbn",
+        "ghp_",
+        "NL91ABNA",
+        "DE8937",
+        "2026-12-05",
+        "EUR",
+        "USD",
+        "needs review",
+        "2fa",
+        "a/b",
+    ] {
+        assert!(!written.contains(key), "{key:?} reached the shape");
+    }
+    let schema = sketch.schema();
+    let subscribers = &schema.properties["subscribers"];
+    assert!(subscribers.properties.is_empty());
+    let entry = subscribers.additional_properties.as_deref().unwrap();
+    assert_eq!(entry.stats.present, 2);
+    assert!(entry.properties.contains_key("since"));
+}
+
+#[test]
+fn the_names_vendors_write_still_reach_a_shape() {
+    let body = json!({
+        "snake_case": 1, "camelCase": 2, "kebab-case": 3, "x-foo": 4, "_links": 5,
+        "@type": 6, "$ref": 7, "@odata.nextLink": 8, "access_token": 9, "id": 10
+    });
+    let schema = schema(&[body]);
+    assert_eq!(
+        schema.properties.keys().collect::<Vec<_>>(),
+        [
+            "$ref",
+            "@odata.nextLink",
+            "@type",
+            "_links",
+            "access_token",
+            "camelCase",
+            "id",
+            "kebab-case",
+            "snake_case",
+            "x-foo"
+        ]
+    );
+    assert!(schema.additional_properties.is_none());
+}
+
+/// A body whose `wide` object has `names` named fields `f000`, `f001`, …
+/// from `from`, and an enum-like `status`: `names + 1` names in all.
+fn wide(from: usize, names: usize) -> Owned {
+    let mut fields = Map::new();
+    for name in from..from + names {
+        fields.insert(format!("f{name:03}"), json!(name));
+    }
+    fields.insert("status".to_owned(), json!("open"));
+    Owned::body(json!({"wide": fields}))
+}
+
+#[test]
+fn an_object_over_the_cap_folds_the_same_way_in_any_order() {
+    // Each body is under the cap; together they have 301 names, and are
+    // over it.
+    let (a, b) = (wide(0, 200), wide(100, 200));
+    let alone = fold(std::slice::from_ref(&a)).schema();
+    assert_eq!(alone.properties["wide"].properties.len(), 201);
+
+    let ab = merged(&a.sketch(), &b.sketch());
+    let reversed = merged(&b.sketch(), &a.sketch());
+    let together = fold(&[b, a]);
+    assert_eq!(ab, reversed);
+    assert_eq!(ab, together);
+    assert_eq!(bytes(&ab), bytes(&together));
+
+    let folded = &ab.schema().properties["wide"];
+    assert!(folded.properties.is_empty() && folded.required.is_empty());
+    let values = folded.additional_properties.as_deref().unwrap();
+    assert_eq!(values.stats.present, 402);
+    assert_eq!(values.stats.types.integer, 400);
+    assert!(
+        values.values.is_empty() && !values.stats.enum_candidate,
+        "a folded value has no name, so it is not enum-like"
+    );
+
+    // Once folded, a node stays folded: a later name is folded in too.
+    let more = merged(&ab, &Owned::body(json!({"wide": {"late": 1}})).sketch());
+    let later = &more.schema().properties["wide"];
+    assert!(later.properties.is_empty());
+    assert_eq!(
+        later
+            .additional_properties
+            .as_deref()
+            .unwrap()
+            .stats
+            .present,
+        403
+    );
+
+    // At the cap exactly, nothing folds.
+    let at = fold(&[wide(0, PROPERTIES_CAP - 1)]).schema();
+    assert_eq!(at.properties["wide"].properties.len(), PROPERTIES_CAP);
+    assert!(at.properties["wide"].additional_properties.is_none());
+}

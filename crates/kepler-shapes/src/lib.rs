@@ -45,9 +45,14 @@
 //!   string or an integer, there are at least 20 of them and at most 12 are
 //!   distinct. Values are kept only for the first kind, after `redact`, and
 //!   at most [`kepler_model::ENUM_VALUES_CAP`] of them.
-//! - **Map-like objects.** A key that [`id_like`] accepts is modelled under
-//!   `additionalProperties`, with every other such key of the node; the
-//!   others stay `properties`.
+//! - **Keys.** Only a key that [`is_field_name`] accepts is written into a
+//!   shape, as a property's name: spelled as a name, not [`id_like`], with
+//!   no format, and left alone by `redact`. The values under every other
+//!   key are modelled together under `additionalProperties`, and the key is
+//!   not kept, so a map keyed by addresses, URLs, dates or tokens never puts
+//!   them on disk. An object with more than
+//!   [`PROPERTIES_CAP`](kepler_model::PROPERTIES_CAP) names over all its
+//!   observations is folded into `additionalProperties` whole.
 //!
 //! This crate is part of the core: it reaches no runtime, no network and no
 //! filesystem, reads no clock and draws no random number, and it builds for
@@ -62,6 +67,6 @@ mod options;
 mod sketch;
 
 pub use format::guess as guess_format;
-pub use keys::id_like;
+pub use keys::{MAX_FIELD_NAME, id_like, is_field_name};
 pub use options::Options;
 pub use sketch::{Response, Sketch, infer, is_rate_limit_header};

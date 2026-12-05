@@ -38,6 +38,13 @@ pub const CARDINALITY_CAP: u64 = ENUM_MAX_CARDINALITY + 1;
 /// and its cardinality stands at [`CARDINALITY_CAP`].
 pub const ENUM_VALUES_CAP: usize = 64;
 
+/// The most named properties a node keeps. An object seen with more names
+/// than this, across all its observations, is a map whatever its keys look
+/// like: every one of its values is then under `additionalProperties`, and
+/// no name is kept. That bounds a shape, and keeps out the keys of a map no
+/// rule recognised.
+pub const PROPERTIES_CAP: usize = 256;
+
 /// The learned shape of one endpoint and status class.
 ///
 /// Besides the schema of the body, it keeps the two facts of a response
@@ -77,14 +84,17 @@ pub struct Node {
     /// no value was seen.
     #[serde(rename = "type", default, skip_serializing_if = "TypeSet::is_empty")]
     pub types: TypeSet,
-    /// The properties of an object, by name.
+    /// The properties of an object, by name: only keys that look like a
+    /// field's name, and at most 256 of them (`PROPERTIES_CAP`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub properties: BTreeMap<String, Node>,
     /// The properties present every time the object was.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub required: BTreeSet<String>,
-    /// The values of a map-like object, whose keys look like ids (SPEC
-    /// 3.5); its keys are then not kept as `properties`.
+    /// The values under the keys that are data rather than a field's name
+    /// (ids, addresses, dates, credentials), or under every key of an
+    /// object with more than `PROPERTIES_CAP` names (SPEC 3.5). Those keys
+    /// are never kept.
     #[serde(
         rename = "additionalProperties",
         default,

@@ -4,6 +4,8 @@ use std::collections::BTreeSet;
 
 use lunarlight_redact::Redactor;
 
+use crate::keys::is_field_name;
+
 /// What inference needs beyond the bodies: which fields the configuration
 /// marks enum-like, and the redactor their values go through.
 ///
@@ -51,5 +53,10 @@ impl Options {
     /// The redactor an enum-like field's values go through.
     pub(crate) const fn redactor(&self) -> &Redactor {
         &self.redactor
+    }
+
+    /// Whether `key` is kept as a property's name ([`is_field_name`]).
+    pub(crate) fn field_name(&self, key: &str) -> bool {
+        is_field_name(key, &self.redactor)
     }
 }

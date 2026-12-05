@@ -360,11 +360,28 @@ reports in the shared doctor schema (`lunarlight-doctor`).
     value is an array, its items are the enum. Their values (strings and
     integers) are redacted under their own key, and at most 64 are kept: with
     more, none is.
-  - **Map-like objects.** The rule reads each key alone: an integer (1–20
-    digits), a UUID, a hex digest (16–128), a ULID, a prefixed id
-    (`tr_WDqYK6vllg`: lowercase prefix, `_`, 8+ characters with a digit, a
-    capital and a small letter), or a date. Such keys' values merge into
-    `additionalProperties`; the object's other keys stay `properties`.
+  - **Keys.** A property's name is written into a shape, and a shape is
+    committed, so a key is kept as a name only when it looks like one. The
+    rule reads each key alone. A key is a name when all of these hold:
+    it is 1–64 ASCII characters, the first a letter, `_`, `$` or `@`, the
+    rest letters, digits, `_`, `-` or `.` (so `snake_case`, `camelCase`,
+    `kebab-case`, `x-foo`, `_links`, `$ref`, `@type`, `@odata.nextLink`);
+    it is not id-like (an integer of 1–20 digits, a UUID, a hex digest of
+    16–128, a ULID, a prefixed id such as `tr_WDqYK6vllg`: lowercase
+    prefix, `_`, 8+ characters with a digit, a capital and a small letter,
+    or a date); it has none of the formats above; and `redact` leaves it as
+    it is. Every other key is data (an address, a URL, a date, an IBAN, a
+    currency code, a token): its value merges into `additionalProperties`
+    and the key is never written. An object whose keys are all data is a
+    map. A credential's *name* (`password`, `access_token`) is a name; only
+    its value is redacted.
+  - **Property cap.** A node keeps at most 256 named properties. An object
+    with more names than that, counted over all its observations, is
+    folded: every property merges into `additionalProperties`, for good,
+    and its values there are no longer enum-like (they have no name). A
+    node is folded exactly when the union of its names exceeds the cap, so
+    folding does not depend on order or grouping, and the merge laws hold
+    across it (proptested with bodies near and over the cap).
   - **Media types** are counted without parameters, in lowercase. A
     rate-limit header is one whose name has `ratelimit` or `rate-limit` in
     it, or `Retry-After`.
