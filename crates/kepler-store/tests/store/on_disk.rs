@@ -849,8 +849,10 @@ fn a_cassette_whose_text_escapes_a_known_secret_is_refused() {
 
 #[test]
 fn templates_whose_toml_escapes_a_known_secret_are_refused() {
-    // TOML writes a control character escaped.
-    let hidden = "kepler\u{1}fake-secret-9b4e";
+    // With both `"""` and `'''` in it, TOML has no quoting that writes the
+    // text as it is, so it escapes a `"` (a template holds no control
+    // character or backslash to hide behind).
+    let hidden = "kepler\"\"\"fake'''secret-9b4e";
     let directory = tempfile::tempdir().unwrap();
     let store = Store::open(directory.path().join(".kepler"), FakeClock::default())
         .unwrap()

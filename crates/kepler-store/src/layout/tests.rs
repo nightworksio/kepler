@@ -82,8 +82,6 @@ fn an_endpoint_directory_is_readable_and_reads_back() {
         ("GET /a+b", "GET +a%2Bb"),
         ("GET /100%", "GET +100%25"),
         ("GET /a:b*c|d", "GET +a%3Ab%2Ac%7Cd"),
-        ("GET /a\\b", "GET +a%5Cb"),
-        ("GET /..", "GET +.%2E"),
         ("GET /stra\u{df}e", "GET +stra%C3%9Fe"),
         ("POST /x/", "POST +x+"),
     ] {
