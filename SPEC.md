@@ -359,7 +359,8 @@ reports in the shared doctor schema (`lunarlight-doctor`).
 - Every finding has a stable id: a hash of the vendor, the kind, the pointer
   and the after-summary. `.kepler/findings.json` holds open findings, so a
   repeat is never re-reported. A finding closes when the drift disappears or a
-  PR accepting the new shape merges.
+  PR accepting the new shape merges, and stays in the file with that reason
+  (3.8).
   - The id is 16 lowercase hex digits: the first 8 bytes of SHA-256 over
     `kepler.finding.v1` followed by each of the four parts as a big-endian
     `u64` byte length and its UTF-8 bytes. `FindingId` in `kepler-model` is
@@ -409,6 +410,43 @@ reports in the shared doctor schema (`lunarlight-doctor`).
 All writes are atomic (temp file + rename). Every file is deterministic (sorted
 keys, stable float formatting), so PR diffs show only real changes. The stored
 types hold no floats at all: every statistic is an integer count.
+
+`kepler-store` owns this layout, and pins down what the tree leaves open:
+
+- **A template is one directory.** `<METHOD> <template>` is written with each
+  `/` of the template as `+`, e.g. `GET +payments+{id}`. ASCII letters, digits,
+  `-`, `_`, `.`, `{`, `}` and `@` stay as they are (a `.` that would end the
+  name excepted); every other byte, `+` and `%` among them, is `%XX` in
+  uppercase hex. So every name is ASCII and safe on every file system, and
+  reads back to the one endpoint it came from. Two templates that differ only
+  in letter case share a directory where the file system ignores case; the
+  store refuses to write the second shape there.
+- **JSON** is written with every key sorted at every depth, whatever order a
+  type declares its fields in, indented by two spaces and ending in one
+  newline. A float is written in the shortest form that reads back the same.
+  serde_json's `preserve_order`, which would keep keys in insertion order, is
+  refused by `deny.toml`. A cassette is written in `lunarlight-cassette`'s own
+  format, and a recording made again that differs only in its timing leaves
+  the file as it was.
+- **Months** are UTC. A cassette is filed under the month its run started in.
+  Rotation, by the injected clock, removes every month older than the third
+  before the current one (on 2026-12-05 it keeps 2026-09 onwards), so a
+  cassette is kept for at least three months and at most four.
+- **`findings.json`** is one object from finding id to finding. It holds the
+  open findings and the closed ones with their reason (`{"closed":
+  "accepted"}`), so the PR that closes one shows why. A finding seen again
+  while open is not reported again; one seen again after closing reopens and
+  is reported.
+- **`signals/<vendor>/cursors.json`** is a list of `{"cursor", "source"}`,
+  ordered by source. Each cursor's content belongs to its reader.
+- **`templates.toml`** has a table for each vendor with its inferred `paths`,
+  after a header comment saying it is there for review.
+- **`<version-or-date>`** is 1 to 64 ASCII letters, digits, `.`, `-` and `_`,
+  starting with a letter or digit.
+- **Nothing unscrubbed.** A cassette is written only after the leak gate has
+  passed it. Every file is checked for each secret the run knows before it is
+  written, and refused whole if one is found. A run's error messages are
+  scrubbed by `lunarlight-redact` first.
 
 A run record holds the run's id, its start and end, each probe made (vendor,
 surface, endpoint, status), each signal source read and how many signals it
