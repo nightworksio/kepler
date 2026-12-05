@@ -123,7 +123,9 @@ impl Error for InvalidEndpoint {}
 /// A path template, e.g. `/channels/{id}/messages`.
 ///
 /// It starts with `/`, holds no whitespace, no query (`?`) and no fragment
-/// (`#`), and each parameter is written `{name}`, where the name is an ASCII
+/// (`#`), no backslash and no control character, and no segment is `.` or
+/// `..`: a probe joins the template to its surface's base, and a dot segment
+/// would climb out of that base's path. Each parameter is written `{name}`, where the name is an ASCII
 /// letter or `_` followed by ASCII letters, digits and `_`. Braces do not
 /// nest and are always closed. The template is kept as written: whether two
 /// templates are the same endpoint is decided by comparing the text.
@@ -132,8 +134,9 @@ pub struct PathTemplate(String);
 
 impl PathTemplate {
     /// The pattern of a template's schema. It holds the outline (a leading
-    /// `/`, no whitespace, `?` or `#`); the parameters are checked in code.
-    pub const PATTERN: &'static str = r"^/[^\s?#]*$";
+    /// `/`, no whitespace, `?`, `#`, backslash or control character, and no
+    /// `.` or `..` segment); the parameters are checked in code.
+    pub const PATTERN: &'static str = r"^/(?:[^\s?#/\\\x00-\x1F\x7F.][^\s?#/\\\x00-\x1F\x7F]*|\.[^\s?#/\\\x00-\x1F\x7F.][^\s?#/\\\x00-\x1F\x7F]*|\.\.[^\s?#/\\\x00-\x1F\x7F]+)?(?:/(?:[^\s?#/\\\x00-\x1F\x7F.][^\s?#/\\\x00-\x1F\x7F]*|\.[^\s?#/\\\x00-\x1F\x7F.][^\s?#/\\\x00-\x1F\x7F]*|\.\.[^\s?#/\\\x00-\x1F\x7F]+)?)*$";
 
     /// A template, checked.
     ///
@@ -173,6 +176,15 @@ fn check_template(text: &str) -> Result<(), &'static str> {
     }
     if text.contains(['?', '#']) {
         return Err("a path template holds no query (`?`) and no fragment (`#`)");
+    }
+    if text.chars().any(|c| c == '\\' || c.is_control()) {
+        return Err("a path template holds no backslash and no control character");
+    }
+    if text
+        .split('/')
+        .any(|segment| segment == "." || segment == "..")
+    {
+        return Err("a path template holds no `.` or `..` segment");
     }
     let mut parameter: Option<String> = None;
     for c in text.chars() {
@@ -260,7 +272,7 @@ pub struct Endpoint {
 
 impl Endpoint {
     /// The pattern of an endpoint's schema.
-    pub const PATTERN: &'static str = r"^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) /[^\s?#]*$";
+    pub const PATTERN: &'static str = r"^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) /(?:[^\s?#/\\\x00-\x1F\x7F.][^\s?#/\\\x00-\x1F\x7F]*|\.[^\s?#/\\\x00-\x1F\x7F.][^\s?#/\\\x00-\x1F\x7F]*|\.\.[^\s?#/\\\x00-\x1F\x7F]+)?(?:/(?:[^\s?#/\\\x00-\x1F\x7F.][^\s?#/\\\x00-\x1F\x7F]*|\.[^\s?#/\\\x00-\x1F\x7F.][^\s?#/\\\x00-\x1F\x7F]*|\.\.[^\s?#/\\\x00-\x1F\x7F]+)?)*$";
 
     /// An endpoint of `method` at `path`.
     #[must_use]
@@ -419,6 +431,13 @@ mod tests {
             ("GET  /x", "starts with `/`"),
             ("GET /x?y=1", "no query"),
             ("GET /x#y", "no query"),
+            ("GET /a/../b", "no `.` or `..` segment"),
+            ("GET /..", "no `.` or `..` segment"),
+            ("GET /./a", "no `.` or `..` segment"),
+            ("GET /a/.", "no `.` or `..` segment"),
+            ("GET /a\\b", "no backslash"),
+            ("GET /a\u{0}b", "no backslash and no control"),
+            ("GET /a\u{7f}", "no backslash and no control"),
             ("GET /{id", "not closed"),
             ("GET /id}", "closes no parameter"),
             ("GET /{a{b}}", "do not nest"),
@@ -429,6 +448,51 @@ mod tests {
             assert!(refused.why().contains(why), "{bad:?}: {refused}");
             assert_eq!(refused.text(), bad);
         }
+    }
+
+    #[test]
+    fn the_template_pattern_agrees_with_the_check() {
+        let pattern = regex::Regex::new(PathTemplate::PATTERN).unwrap();
+        for text in [
+            "/",
+            "/a",
+            "/a/",
+            "//a",
+            "/.well-known/openid",
+            "/a/...b",
+            "/a/..b/c.",
+            "/v1/{name}:cancel",
+            "/channels/{id}/messages",
+            "/a/../b",
+            "/..",
+            "/.",
+            "/./a",
+            "/a/.",
+            "/a/..",
+            "/a\\b",
+            "/a\u{0}b",
+            "/a\u{1f}",
+            "/a\u{7f}",
+            "/a b",
+            "/a?b",
+            "/a#b",
+            "a",
+        ] {
+            assert_eq!(
+                pattern.is_match(text),
+                check_template(text).is_ok(),
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_endpoint_pattern_is_the_method_and_the_template_pattern() {
+        let template = PathTemplate::PATTERN.trim_start_matches('^');
+        assert_eq!(
+            Endpoint::PATTERN,
+            format!("^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) {template}")
+        );
     }
 
     #[test]
