@@ -1,0 +1,13 @@
+[package]
+name = "kepler-shapes"
+description = "Shape inference, merge, path templating, and the diff with its classification"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

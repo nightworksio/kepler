@@ -1,0 +1,10 @@
+# The architecture tooling reads the workspace's manifests and sources from
+# disk, and asks cargo for its metadata, which is its whole purpose, so the
+# workspace's bans on ambient I/O are not repeated here. It is no component
+# and builds for no wasm target.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+# Names that are written in prose as their owners write them.
+doc-valid-idents = ["NightWorks", "NightWorksIO", "OpenAPI", "AsyncAPI", "TypeSpec", ".."]
