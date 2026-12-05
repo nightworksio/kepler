@@ -32,6 +32,12 @@ pub const ENUM_MIN_SAMPLES: u64 = 20;
 /// least this many".
 pub const CARDINALITY_CAP: u64 = ENUM_MAX_CARDINALITY + 1;
 
+/// The most values a shape keeps for a field the configuration marks
+/// enum-like. A field with more is not an enum, and its values would be a
+/// list of ids in the store, so then it keeps none: its `enum` is left out,
+/// and its cardinality stands at [`CARDINALITY_CAP`].
+pub const ENUM_VALUES_CAP: usize = 64;
+
 /// The learned shape of one endpoint and status class.
 ///
 /// Besides the schema of the body, it keeps the two facts of a response
@@ -88,7 +94,8 @@ pub struct Node {
     /// Every item of an array, merged into one node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub items: Option<Box<Node>>,
-    /// The values of an enum-like field, after `redact`.
+    /// The values of an enum-like field, after `redact`: none when it had
+    /// more than 64 (`ENUM_VALUES_CAP`).
     #[serde(rename = "enum", default, skip_serializing_if = "BTreeSet::is_empty")]
     pub values: BTreeSet<Literal>,
     /// The format the string values were guessed to have. Written as the
@@ -110,8 +117,8 @@ pub struct Node {
 #[serde(deny_unknown_fields)]
 pub struct Stats {
     /// How many times the node could have been there: the times its object
-    /// was seen, for a property; the items seen, for `items`; the
-    /// responses, for the root.
+    /// was seen, for a property; the items seen, for `items`; the entries
+    /// seen, for `additionalProperties`; the responses, for the root.
     pub seen: u64,
     /// How many of those times it was there, null or not.
     pub present: u64,

@@ -166,7 +166,7 @@
           ]
         },
         "enum": {
-          "description": "The values of an enum-like field, after `redact`.",
+          "description": "The values of an enum-like field, after `redact`: none when it had\nmore than 64 (`ENUM_VALUES_CAP`).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Literal"
@@ -251,7 +251,7 @@
           "minimum": 0
         },
         "seen": {
-          "description": "How many times the node could have been there: the times its object\nwas seen, for a property; the items seen, for `items`; the\nresponses, for the root.",
+          "description": "How many times the node could have been there: the times its object\nwas seen, for a property; the items seen, for `items`; the entries\nseen, for `additionalProperties`; the responses, for the root.",
           "type": "integer",
           "format": "uint64",
           "minimum": 0

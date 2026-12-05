@@ -68,7 +68,7 @@ Lunarlight lacks, it goes into Lunarlight first (AGENTS.md):
 
 ## S3 — Learn (agent: `kepler-shapes`)
 
-- [ ] **S3.1 Inference** per SPEC §3.5, with proptest merge laws
+- [x] **S3.1 Inference** per SPEC §3.5, with proptest merge laws
       (commutative, associative, idempotent on the same sample).
 - [ ] **S3.2 Path templating**: config first, inference second, written to
       `templates.toml`.

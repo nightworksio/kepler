@@ -64,6 +64,10 @@ glob = "0.3"
 # against the documents the types write. A dev-dependency only. `\s` asks for
 # the Unicode classes of Perl; nothing else is taken.
 regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
+# The merge laws of shape inference (SPEC 3.5, 4), over generated JSON. A
+# dev-dependency only, and without default features: no forking, no timeout
+# thread and no regex strategies, and the core's own graph never sees it.
+proptest = { version = "1", default-features = false, features = ["std"] }
 
 # Lunarlight, the components Kepler is built on (ADR-0004, SPEC 5). One
 # pinned revision for every crate, so they always come from the same commit.

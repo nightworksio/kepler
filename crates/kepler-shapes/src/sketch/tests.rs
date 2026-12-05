@@ -1,0 +1,752 @@
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
+
+use kepler_model::{
+    CARDINALITY_CAP, ENUM_VALUES_CAP, Endpoint, Format, JsonType, Literal, Node, Shape,
+    StatusClass, TypeCounts, VendorId,
+};
+use lunarlight_redact::Redactor;
+use proptest::collection::{btree_map, vec};
+use proptest::prelude::*;
+use proptest::sample::select;
+use serde_json::{Value, json};
+
+use super::{Response, Sketch, infer};
+use crate::Options;
+
+/// The fields the generated responses mark enum-like.
+const ENUM_LIKE: [&str; 3] = ["status", "type", "password"];
+
+static OPTIONS: LazyLock<Options> =
+    LazyLock::new(|| Options::new(Redactor::builder().build().unwrap()).enum_like(ENUM_LIKE));
+
+/// A response as the tests hold it, owning what a `Response` borrows.
+#[derive(Debug, Clone)]
+struct Owned {
+    body: Option<Value>,
+    content_type: Option<String>,
+    header_names: Vec<String>,
+}
+
+impl Owned {
+    fn body(body: Value) -> Self {
+        Self {
+            body: Some(body),
+            content_type: None,
+            header_names: Vec::new(),
+        }
+    }
+
+    fn sketch(&self) -> Sketch {
+        let names: Vec<&str> = self.header_names.iter().map(String::as_str).collect();
+        Sketch::observe(
+            &Response {
+                body: self.body.as_ref(),
+                content_type: self.content_type.as_deref(),
+                header_names: &names,
+            },
+            &OPTIONS,
+        )
+    }
+}
+
+/// The sketch of `responses`, folded one after another.
+fn fold(responses: &[Owned]) -> Sketch {
+    responses.iter().map(Owned::sketch).collect()
+}
+
+fn merged(a: &Sketch, b: &Sketch) -> Sketch {
+    let mut sketch = a.clone();
+    sketch.merge(b);
+    sketch
+}
+
+fn shape(sketch: &Sketch) -> Shape {
+    sketch.shape(
+        VendorId::new("mollie").unwrap(),
+        "GET /payments/{id}".parse::<Endpoint>().unwrap(),
+        StatusClass::Success,
+    )
+}
+
+fn bytes(sketch: &Sketch) -> Vec<u8> {
+    serde_json::to_vec(&shape(sketch)).unwrap()
+}
+
+fn schema(bodies: &[Value]) -> Node {
+    infer(bodies.iter().map(Response::with_body), &OPTIONS).schema()
+}
+
+// Generators. The pools are small on purpose: values repeat, so cardinality,
+// enum candidates and format votes are met both ways, and keys repeat, so
+// objects of different responses share properties.
+
+const STRINGS: &[&str] = &[
+    "",
+    "paid",
+    "open",
+    "expired",
+    "2026-12-05T05:00:00Z",
+    "2026-12-05",
+    "123e4567-e89b-12d3-a456-426614174000",
+    "https://api.mollie.com/v2/payments",
+    "someone@example.com",
+    "175928847299117063",
+    "EUR",
+    "NL91ABNA0417164300",
+    "ghp_0123456789abcdefghijABCDEFGHIJ012345",
+];
+
+const KEYS: &[&str] = &[
+    "id",
+    "status",
+    "type",
+    "password",
+    "name",
+    "data",
+    "createdAt",
+    "42",
+    "175928847299117063",
+    "2026-12-05",
+    "tr_WDqYK6vllg",
+];
+
+const MEDIA_TYPES: &[&str] = &[
+    "application/json",
+    "application/json; charset=utf-8",
+    "Application/Problem+JSON",
+    "text/html",
+    " ",
+];
+
+const HEADERS: &[&str] = &[
+    "X-RateLimit-Remaining",
+    "ratelimit-policy",
+    "Retry-After",
+    "Content-Type",
+    "ETag",
+];
+
+fn scalar() -> impl Strategy<Value = Value> {
+    prop_oneof![
+        Just(Value::Null),
+        any::<bool>().prop_map(Value::Bool),
+        (-2_i64..3).prop_map(Value::from),
+        any::<i64>().prop_map(Value::from),
+        any::<u64>().prop_map(Value::from),
+        (-1.0e9_f64..1.0e9).prop_map(Value::from),
+        select(STRINGS).prop_map(Value::from),
+        vec(any::<char>(), 0..8).prop_map(|chars| Value::String(chars.into_iter().collect())),
+    ]
+}
+
+fn value() -> impl Strategy<Value = Value> {
+    scalar().prop_recursive(4, 64, 8, |inner| {
+        prop_oneof![
+            vec(inner.clone(), 0..8).prop_map(Value::Array),
+            btree_map(select(KEYS), inner, 0..6).prop_map(|fields| {
+                Value::Object(
+                    fields
+                        .into_iter()
+                        .map(|(key, value)| (key.to_owned(), value))
+                        .collect(),
+                )
+            }),
+        ]
+    })
+}
+
+fn response() -> impl Strategy<Value = Owned> {
+    (
+        prop::option::weighted(0.9, value()),
+        prop::option::of(select(MEDIA_TYPES)),
+        vec(select(HEADERS), 0..3),
+    )
+        .prop_map(|(body, content_type, header_names)| Owned {
+            body,
+            content_type: content_type.map(str::to_owned),
+            header_names: header_names.into_iter().map(str::to_owned).collect(),
+        })
+}
+
+fn responses() -> impl Strategy<Value = Vec<Owned>> {
+    vec(response(), 0..12)
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(512))]
+
+    #[test]
+    fn merge_is_commutative(a in responses(), b in responses()) {
+        let (a, b) = (fold(&a), fold(&b));
+        prop_assert_eq!(merged(&a, &b), merged(&b, &a));
+    }
+
+    #[test]
+    fn merge_is_associative(a in responses(), b in responses(), c in responses()) {
+        let (a, b, c) = (fold(&a), fold(&b), fold(&c));
+        prop_assert_eq!(merged(&merged(&a, &b), &c), merged(&a, &merged(&b, &c)));
+    }
+
+    #[test]
+    fn the_empty_sketch_is_the_identity(a in responses()) {
+        let a = fold(&a);
+        prop_assert_eq!(merged(&Sketch::new(), &a), a.clone());
+        prop_assert_eq!(merged(&a, &Sketch::new()), a);
+    }
+
+    #[test]
+    fn adding_a_response_is_merging_its_sketch(a in responses()) {
+        let names: Vec<Vec<&str>> = a
+            .iter()
+            .map(|owned| owned.header_names.iter().map(String::as_str).collect())
+            .collect();
+        let folded = infer(
+            a.iter().zip(&names).map(|(owned, names)| Response {
+                body: owned.body.as_ref(),
+                content_type: owned.content_type.as_deref(),
+                header_names: names,
+            }),
+            &OPTIONS,
+        );
+        prop_assert_eq!(folded, fold(&a));
+    }
+
+    #[test]
+    fn any_order_gives_the_same_bytes(
+        (a, shuffled) in responses().prop_flat_map(|a| (Just(a.clone()), Just(a).prop_shuffle())),
+    ) {
+        let (forward, other) = (fold(&a), fold(&shuffled));
+        prop_assert_eq!(&forward, &other);
+        prop_assert_eq!(bytes(&forward), bytes(&other));
+    }
+
+    #[test]
+    fn any_grouping_gives_the_same_bytes(a in responses(), cuts in vec(any::<prop::sample::Index>(), 0..4)) {
+        // Cut the responses into runs, sketch each run, and merge the runs
+        // from the last to the first, as a tree would.
+        let mut at: Vec<usize> = cuts.iter().map(|cut| cut.index(a.len() + 1)).collect();
+        at.extend([0, a.len()]);
+        at.sort_unstable();
+        let runs: Vec<Sketch> = at.windows(2).map(|w| fold(&a[w[0]..w[1]])).collect();
+        let grouped: Sketch = runs.into_iter().rev().collect();
+        prop_assert_eq!(bytes(&grouped), bytes(&fold(&a)));
+    }
+
+    #[test]
+    fn merging_a_sketch_with_itself_doubles_its_counts_and_nothing_else(a in responses()) {
+        let a = fold(&a);
+        let twice = merged(&a, &a);
+        prop_assert_eq!(&twice, &a.doubled());
+
+        let (once, twice) = (shape(&a), shape(&twice));
+        prop_assert_eq!(structure(&once.schema), structure(&twice.schema));
+        prop_assert_eq!(once.rate_limit_headers, twice.rate_limit_headers);
+        prop_assert_eq!(
+            once.media_types.keys().collect::<Vec<_>>(),
+            twice.media_types.keys().collect::<Vec<_>>()
+        );
+        counts_doubled(&once.schema, &twice.schema)?;
+    }
+
+    #[test]
+    fn every_shape_keeps_the_rules_of_spec_3_5(a in responses()) {
+        let sketch = fold(&a);
+        let schema = sketch.schema();
+        prop_assert_eq!(schema.stats.seen, sketch.responses());
+        prop_assert_eq!(schema.stats.present, sketch.bodies());
+        holds(&schema, false)?;
+    }
+}
+
+/// A node with its counts cleared and `enum_candidate` unset: what merging a
+/// sketch with itself must leave as it was.
+fn structure(node: &Node) -> Node {
+    let mut node = node.clone();
+    node.stats.seen = 0;
+    node.stats.present = 0;
+    node.stats.null = 0;
+    node.stats.types = TypeCounts::default();
+    node.stats.enum_candidate = false;
+    for property in node.properties.values_mut() {
+        *property = structure(property);
+    }
+    for child in [&mut node.items, &mut node.additional_properties]
+        .into_iter()
+        .flatten()
+    {
+        **child = structure(child);
+    }
+    node
+}
+
+/// Every count of `twice` is twice that of `once`, and an enum candidate
+/// stays one.
+fn counts_doubled(once: &Node, twice: &Node) -> Result<(), TestCaseError> {
+    let (a, b) = (&once.stats, &twice.stats);
+    prop_assert_eq!(b.seen, a.seen * 2);
+    prop_assert_eq!(b.present, a.present * 2);
+    prop_assert_eq!(b.null, a.null * 2);
+    prop_assert_eq!(b.types.string, a.types.string * 2);
+    prop_assert_eq!(b.types.object, a.types.object * 2);
+    prop_assert_eq!(b.types.array, a.types.array * 2);
+    prop_assert!(!a.enum_candidate || b.enum_candidate);
+    for (name, property) in &once.properties {
+        counts_doubled(property, &twice.properties[name])?;
+    }
+    if let (Some(a), Some(b)) = (&once.items, &twice.items) {
+        counts_doubled(a, b)?;
+    }
+    if let (Some(a), Some(b)) = (&once.additional_properties, &twice.additional_properties) {
+        counts_doubled(a, b)?;
+    }
+    Ok(())
+}
+
+/// What SPEC 3.5 and the model's documentation say of every node, checked
+/// over a whole schema. `enum_like` is whether the node is reached under a
+/// name the options mark enum-like.
+fn holds(node: &Node, enum_like: bool) -> Result<(), TestCaseError> {
+    let stats = &node.stats;
+    let types = stats.types;
+    let values = [
+        types.boolean,
+        types.integer,
+        types.number,
+        types.string,
+        types.array,
+        types.object,
+    ];
+    prop_assert_eq!(stats.present, stats.null + values.iter().sum::<u64>());
+    prop_assert!(stats.present <= stats.seen);
+    prop_assert!(stats.cardinality <= CARDINALITY_CAP);
+    prop_assert_eq!(node.types.contains(JsonType::Null), stats.null > 0);
+    prop_assert_eq!(node.types.contains(JsonType::Object), types.object > 0);
+    prop_assert!(node.format.is_none() || types.string > 0);
+    prop_assert!(node.values.is_empty() || enum_like);
+    prop_assert!(node.values.len() <= ENUM_VALUES_CAP);
+    for value in &node.values {
+        if let Literal::String(text) = value {
+            prop_assert!(!text.starts_with("ghp_"), "a token was kept: {}", text);
+        }
+    }
+    prop_assert!(
+        node.required
+            .iter()
+            .all(|name| node.properties.contains_key(name))
+    );
+    for (name, property) in &node.properties {
+        prop_assert!(!crate::id_like(name));
+        prop_assert_eq!(property.stats.seen, types.object);
+        prop_assert_eq!(
+            node.required.contains(name),
+            property.stats.present == types.object
+        );
+        holds(property, ENUM_LIKE.contains(&name.as_str()))?;
+    }
+    if let Some(items) = &node.items {
+        prop_assert!(types.array > 0);
+        prop_assert_eq!(items.stats.seen, items.stats.present);
+        holds(items, enum_like)?;
+    }
+    if let Some(additional) = &node.additional_properties {
+        prop_assert!(types.object > 0);
+        prop_assert_eq!(additional.stats.seen, additional.stats.present);
+        holds(additional, false)?;
+    }
+    Ok(())
+}
+
+// The rules of SPEC 3.5, one example each.
+
+#[test]
+fn absent_and_null_are_kept_apart() {
+    let schema = schema(&[
+        json!({"paidAt": "2026-12-05T05:00:00Z"}),
+        json!({"paidAt": null}),
+        json!({}),
+    ]);
+    let paid_at = &schema.properties["paidAt"];
+    assert_eq!(
+        (
+            paid_at.stats.seen,
+            paid_at.stats.present,
+            paid_at.stats.null
+        ),
+        (3, 2, 1)
+    );
+    assert_eq!(
+        paid_at.types.iter().collect::<Vec<_>>(),
+        [JsonType::Null, JsonType::String]
+    );
+    assert!(schema.required.is_empty());
+
+    let always = schema_of_one_field(&[json!(null), json!("a")]);
+    assert_eq!((always.stats.present, always.stats.null), (2, 1));
+}
+
+fn schema_of_one_field(values: &[Value]) -> Node {
+    let bodies: Vec<Value> = values.iter().map(|value| json!({"f": value})).collect();
+    let schema = schema(&bodies);
+    assert!(schema.required.contains("f"));
+    schema.properties["f"].clone()
+}
+
+#[test]
+fn arrays_are_merged_over_all_their_items() {
+    let schema = schema(&[
+        json!([{"id": 1}, {"id": 2, "note": "x"}]),
+        json!([]),
+        json!([{"id": 3}]),
+    ]);
+    assert_eq!(schema.stats.types.array, 3);
+    let items = schema.items.as_deref().unwrap();
+    assert_eq!((items.stats.seen, items.stats.present), (3, 3));
+    assert_eq!(items.required.iter().collect::<Vec<_>>(), ["id"]);
+    assert_eq!(items.properties["note"].stats.present, 1);
+    assert_eq!(items.properties["id"].stats.cardinality, 3);
+
+    let empty = schema_of_one_field(&[json!([])]);
+    assert!(
+        empty.items.is_none(),
+        "an empty array says nothing of items"
+    );
+}
+
+#[test]
+fn a_map_keyed_by_ids_is_modelled_by_additional_properties() {
+    let schema = schema(&[
+        json!({"members": {"175928847299117063": {"nick": "a"}, "41771983423143937": {"nick": null}}}),
+        json!({"members": {}}),
+        json!({"members": {"175928847299117064": {"nick": "b"}}, "total": 3}),
+    ]);
+    let members = &schema.properties["members"];
+    assert!(members.properties.is_empty());
+    let entry = members.additional_properties.as_deref().unwrap();
+    assert_eq!((entry.stats.seen, entry.stats.present), (3, 3));
+    assert_eq!(entry.properties["nick"].stats.null, 1);
+    assert!(schema.properties.contains_key("total"));
+
+    // Named keys beside id-like ones stay properties.
+    let mixed = schema_of_one_field(&[json!({"count": 2, "2026-12-04": 5, "2026-12-05": 7})]);
+    assert_eq!(mixed.properties.keys().collect::<Vec<_>>(), ["count"]);
+    assert_eq!(
+        mixed
+            .additional_properties
+            .as_deref()
+            .unwrap()
+            .stats
+            .types
+            .integer,
+        2
+    );
+}
+
+#[test]
+fn cardinality_merges_as_a_union_and_stops_at_the_cap() {
+    let sketch = |values: &[&str]| {
+        fold(
+            &values
+                .iter()
+                .map(|value| Owned::body(json!({"f": value})))
+                .collect::<Vec<_>>(),
+        )
+    };
+    let merged = merged(&sketch(&["a", "b", "c"]), &sketch(&["b", "c", "d"]));
+    assert_eq!(merged.schema().properties["f"].stats.cardinality, 4);
+
+    let many: Vec<String> = (0..40).map(|n| format!("v{n}")).collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    assert_eq!(
+        sketch(&many).schema().properties["f"].stats.cardinality,
+        CARDINALITY_CAP
+    );
+
+    // `1`, `"1"`, `1.0` and `true` are four values; nulls are none.
+    let kinds = schema_of_one_field(&[json!(1), json!("1"), json!(1.0), json!(true), json!(null)]);
+    assert_eq!(kinds.stats.cardinality, 4);
+    assert_eq!(
+        (kinds.stats.types.integer, kinds.stats.types.number),
+        (1, 1)
+    );
+}
+
+#[test]
+fn an_enum_candidate_needs_twenty_samples_of_at_most_twelve_values() {
+    let field = |count: usize, distinct: usize| {
+        let values: Vec<Value> = (0..count)
+            .map(|n| json!(format!("state-{}", n % distinct)))
+            .collect();
+        schema_of_one_field(&values)
+    };
+    let candidate = field(20, 12);
+    assert!(candidate.stats.enum_candidate);
+    assert!(candidate.values.is_empty(), "no values unless configured");
+    assert!(!field(19, 3).stats.enum_candidate);
+    assert!(!field(40, 13).stats.enum_candidate);
+
+    let flags: Vec<Value> = (0..30).map(|n| json!(n % 2 == 0)).collect();
+    assert!(!schema_of_one_field(&flags).stats.enum_candidate);
+    let codes: Vec<Value> = (0..30).map(|n| json!(n % 3)).collect();
+    assert!(schema_of_one_field(&codes).stats.enum_candidate);
+}
+
+#[test]
+fn an_enum_like_field_keeps_its_values_after_redact() {
+    let schema = schema(&[
+        json!({"status": "paid", "type": 2, "lines": [{"status": "open"}], "methods": ["ideal"]}),
+        json!({"status": "ghp_0123456789abcdefghijABCDEFGHIJ012345", "type": 0}),
+        json!({"password": "hunter2", "name": "paid"}),
+    ]);
+    let status = &schema.properties["status"];
+    assert!(status.stats.enum_candidate);
+    assert!(status.values.contains(&Literal::String("paid".to_owned())));
+    assert!(
+        status
+            .values
+            .iter()
+            .all(|value| !matches!(value, Literal::String(text) if text.contains("ghp_")))
+    );
+    assert_eq!(status.values.len(), 2, "the token is kept as the marker");
+    assert_eq!(
+        schema.properties["type"].values,
+        [Literal::Integer(0), Literal::Integer(2)].into()
+    );
+    let nested = &schema.properties["lines"]
+        .items
+        .as_deref()
+        .unwrap()
+        .properties["status"];
+    assert_eq!(nested.values, [Literal::String("open".to_owned())].into());
+    assert_ne!(
+        schema.properties["password"].values,
+        [Literal::String("hunter2".to_owned())].into()
+    );
+    assert!(schema.properties["name"].values.is_empty());
+    assert!(schema.properties["methods"].values.is_empty());
+}
+
+#[test]
+fn an_enum_like_array_keeps_the_values_of_its_items() {
+    let options = Options::new(Redactor::builder().build().unwrap()).enum_like(["methods"]);
+    let body = json!({"methods": ["ideal", "creditcard", "ideal"]});
+    let schema = infer([Response::with_body(&body)], &options).schema();
+    let methods = &schema.properties["methods"];
+    assert!(methods.values.is_empty() && !methods.stats.enum_candidate);
+    let items = methods.items.as_deref().unwrap();
+    assert!(items.stats.enum_candidate);
+    assert_eq!(items.values.len(), 2);
+}
+
+#[test]
+fn an_enum_like_field_with_too_many_values_keeps_none() {
+    let values: Vec<Value> = (0..=ENUM_VALUES_CAP)
+        .map(|n| json!({"status": format!("s{n}")}))
+        .collect();
+    let status = &schema(&values).properties["status"];
+    assert!(status.values.is_empty());
+    assert!(status.stats.enum_candidate);
+    assert_eq!(status.stats.cardinality, CARDINALITY_CAP);
+
+    let values: Vec<Value> = (0..ENUM_VALUES_CAP)
+        .map(|n| json!({"status": format!("s{n}")}))
+        .collect();
+    assert_eq!(
+        schema(&values).properties["status"].values.len(),
+        ENUM_VALUES_CAP
+    );
+}
+
+#[test]
+fn a_format_is_what_every_non_empty_string_has() {
+    let both = schema_of_one_field(&[json!("2026-12-05T05:00:00Z"), json!(""), json!(null)]);
+    assert_eq!(both.format, Some(Format::DateTime));
+    let mixed = schema_of_one_field(&[json!("2026-12-05T05:00:00Z"), json!("2026-12-05")]);
+    assert_eq!(mixed.format, None);
+    let word = schema_of_one_field(&[json!("EUR"), json!("euro")]);
+    assert_eq!(word.format, None);
+    let only_empty = schema_of_one_field(&[json!("")]);
+    assert_eq!(only_empty.format, None);
+}
+
+#[test]
+fn media_types_and_rate_limit_headers_are_counted_without_values() {
+    let body = json!({});
+    let sketch = infer(
+        [
+            Response {
+                body: Some(&body),
+                content_type: Some("application/json; charset=utf-8"),
+                header_names: &["X-RateLimit-Remaining", "ETag"],
+            },
+            Response {
+                body: None,
+                content_type: Some("Application/JSON"),
+                header_names: &["Retry-After"],
+            },
+        ],
+        &OPTIONS,
+    );
+    let shape = shape(&sketch);
+    assert_eq!(
+        shape.media_types,
+        BTreeMap::from([("application/json".to_owned(), 2)])
+    );
+    assert_eq!(
+        shape.rate_limit_headers.iter().collect::<Vec<_>>(),
+        ["retry-after", "x-ratelimit-remaining"]
+    );
+    assert_eq!(
+        (shape.schema.stats.seen, shape.schema.stats.present),
+        (2, 1)
+    );
+}
+
+#[test]
+fn a_shape_is_written_as_this_exactly() {
+    let paid = json!({"id": "tr_WDqYK6vllg", "status": "paid", "amount": {"value": "10.00", "currency": "EUR"}, "paidAt": "2026-12-05T05:00:00Z"});
+    let open = json!({"id": "tr_7UhSN1zuXS", "status": "open", "amount": {"value": "5.00", "currency": "EUR"}, "paidAt": null, "metadata": {"175928847299117063": 1}});
+    let sketch = infer(
+        [Response::with_body(&paid), Response::with_body(&open)],
+        &OPTIONS,
+    );
+    let written = serde_json::to_string_pretty(&shape(&sketch)).unwrap();
+    assert_eq!(written, WRITTEN);
+}
+
+/// What `a_shape_is_written_as_this_exactly` writes: a vector a port of
+/// the merge (SPEC 7.5) must write too, byte for byte.
+const WRITTEN: &str = r#"{
+  "vendor": "mollie",
+  "endpoint": "GET /payments/{id}",
+  "status_class": "2xx",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "amount": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string",
+            "format": "iso-currency",
+            "x-kepler": {
+              "seen": 2,
+              "present": 2,
+              "null": 0,
+              "types": {
+                "string": 2
+              },
+              "cardinality": 1
+            }
+          },
+          "value": {
+            "type": "string",
+            "x-kepler": {
+              "seen": 2,
+              "present": 2,
+              "null": 0,
+              "types": {
+                "string": 2
+              },
+              "cardinality": 2
+            }
+          }
+        },
+        "required": [
+          "currency",
+          "value"
+        ],
+        "x-kepler": {
+          "seen": 2,
+          "present": 2,
+          "null": 0,
+          "types": {
+            "object": 2
+          }
+        }
+      },
+      "id": {
+        "type": "string",
+        "x-kepler": {
+          "seen": 2,
+          "present": 2,
+          "null": 0,
+          "types": {
+            "string": 2
+          },
+          "cardinality": 2
+        }
+      },
+      "metadata": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "integer",
+          "x-kepler": {
+            "seen": 1,
+            "present": 1,
+            "null": 0,
+            "types": {
+              "integer": 1
+            },
+            "cardinality": 1
+          }
+        },
+        "x-kepler": {
+          "seen": 2,
+          "present": 1,
+          "null": 0,
+          "types": {
+            "object": 1
+          }
+        }
+      },
+      "paidAt": {
+        "type": [
+          "null",
+          "string"
+        ],
+        "format": "date-time",
+        "x-kepler": {
+          "seen": 2,
+          "present": 2,
+          "null": 1,
+          "types": {
+            "string": 1
+          },
+          "cardinality": 1
+        }
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "open",
+          "paid"
+        ],
+        "x-kepler": {
+          "seen": 2,
+          "present": 2,
+          "null": 0,
+          "types": {
+            "string": 2
+          },
+          "cardinality": 2,
+          "enum_candidate": true
+        }
+      }
+    },
+    "required": [
+      "amount",
+      "id",
+      "paidAt",
+      "status"
+    ],
+    "x-kepler": {
+      "seen": 2,
+      "present": 2,
+      "null": 0,
+      "types": {
+        "object": 2
+      }
+    }
+  }
+}"#;
