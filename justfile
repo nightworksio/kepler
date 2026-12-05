@@ -99,20 +99,16 @@ errors:
 links:
     lychee --no-progress --config lychee.toml .
 
-# Not part of `ci`: it needs the nightly toolchain and cargo-fuzz, and there
-# is nothing to fuzz yet. SPEC 4 asks for fuzz targets over the shape
-# inference and the diff (TODO S3.1, S3.3) and the cassette import (S2.1), in
-# a `fuzz/` workspace of their own. Until the first lands, this says so and
-# fails.
+# Not part of `ci`: it needs the nightly toolchain and cargo-fuzz. SPEC 4
+# asks for fuzz targets over the shape inference and the diff (TODO S3.1,
+# S3.3) and the cassette import (S2.1), in the `fuzz/` workspace of their
+# own. `infer` (S3.1) is there; the other two arrive with their packages.
+# Pass libFuzzer's options after the target, e.g. `-max_total_time=3600`.
 
 # Fuzz one target, or list the targets.
 fuzz TARGET='' *ARGS='':
     #!/usr/bin/env bash
     set -euo pipefail
-    if [[ ! -f fuzz/Cargo.toml ]]; then
-        echo "fuzz: there is no fuzz workspace yet; S2.1 (cassette import), S3.1 (inference) and S3.3 (diff) add its targets" >&2
-        exit 1
-    fi
     if [[ -z "{{TARGET}}" ]]; then
         cargo +nightly fuzz list --fuzz-dir fuzz
     else

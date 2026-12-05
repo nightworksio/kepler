@@ -1,0 +1,33 @@
+# The fuzz targets (SPEC 4): `just fuzz` lists them, `just fuzz <target>`
+# runs one, on nightly through cargo-fuzz. A workspace of its own, which the
+# root's `exclude` keeps out: it builds with a sanitizer and must not take the
+# workspace's lints, since reaching a panic is what it is for. So it declares
+# its dependencies here, at the versions the root pins.
+[package]
+name = "kepler-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+kepler-model = { path = "../crates/kepler-model" }
+kepler-shapes = { path = "../crates/kepler-shapes" }
+lunarlight-redact = { git = "https://github.com/nightworksio/lunarlight", rev = "8c235a2" }
+serde_json = "1"
+
+[workspace]
+members = ["."]
+
+# Inference and merge (TODO S3.1): bodies from the input, folded in two
+# orders and two groupings, must give the same shape, and merging a sketch
+# with itself must only double its counts.
+[[bin]]
+name = "infer"
+path = "fuzz_targets/infer.rs"
+test = false
+doc = false
+bench = false
