@@ -58,6 +58,12 @@ pub struct Component {
     /// Which of the workspace's bans on ambient I/O it is under, and so
     /// whether it carries a `clippy.toml` of its own.
     pub bans: Bans,
+    /// Whether it starts an async runtime: names one of [`RUNTIMES`] as a
+    /// dependency of its own code. A crate that does not is awaited on the
+    /// runtime of the crate that calls it, and may still reach one through a
+    /// dependency (an HTTP client is built on one); only its tests may name
+    /// one, to drive what they await.
+    pub runtime: bool,
 }
 
 /// Which of the bans in the workspace's `clippy.toml` a crate is under.
@@ -85,6 +91,7 @@ const fn core(name: &'static str, layer: Layer) -> Component {
         role: Role::Core,
         siblings: &[],
         bans: Bans::Workspace,
+        runtime: false,
     }
 }
 
@@ -116,6 +123,9 @@ pub const COMPONENTS: &[Component] = &[
         // The binary reads its own argv, and its tests run it as a user
         // does, as a process.
         bans: Bans::Lifts(&["std::env::args_os", "std::process::Command"]),
+        // The one crate that may start a runtime: it is the process, and
+        // every library below it is awaited on what it starts.
+        runtime: true,
         ..host("kepler-cli", Layer::Binary)
     },
     Component {
@@ -125,6 +135,7 @@ pub const COMPONENTS: &[Component] = &[
         siblings: &[],
         // It reads the manifests and the sources from disk, and runs cargo.
         bans: Bans::Own,
+        runtime: false,
     },
 ];
 
@@ -153,6 +164,10 @@ pub const FORBIDDEN_IN_CORE: &[(&str, &str)] = &[
     ("getrandom", "a source of randomness"),
     ("rand", "a source of randomness"),
 ];
+
+/// The async runtimes a crate starts by naming one as a dependency of its
+/// own code, which only a crate whose row says `runtime` may do.
+pub const RUNTIMES: &[&str] = &["tokio", "async-std", "smol", "async-executor"];
 
 /// What every package name of the workspace starts with.
 pub const PREFIX: &str = "kepler-";
@@ -211,6 +226,16 @@ mod tests {
                 ("kepler-arch", Layer::Tooling),
             ]
         );
+    }
+
+    #[test]
+    fn only_the_binary_starts_a_runtime() {
+        let starting: Vec<&str> = COMPONENTS
+            .iter()
+            .filter(|component| component.runtime)
+            .map(|component| component.name)
+            .collect();
+        assert_eq!(starting, ["kepler-cli"]);
     }
 
     #[test]
