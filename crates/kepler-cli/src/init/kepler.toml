@@ -1,0 +1,82 @@
+# kepler.toml: the third-party APIs Kepler watches for drift and deprecation.
+# Written by `kepler init`.
+#
+# EVERYTHING BELOW IS AN EXAMPLE. The vendor (Mollie), its secret
+# (MOLLIE_TEST_KEY), the consumer and the import show one of each kind of
+# entry: replace them with the APIs you depend on. Then run `kepler doctor`,
+# which checks this file, reads every secret it names (and never shows one),
+# and sends one GET to each surface. SPEC.md 3.3, in Kepler's repository,
+# lists every key; an unknown key is an error, never ignored.
+
+[kepler]
+# Where shapes, cassettes and cursors are kept, relative to this file.
+store = ".kepler"
+# When the Action runs: five cron fields, in UTC. The `cron` of
+# .github/workflows/kepler.yml repeats it, so change the two together.
+schedule = "0 5 * * *"
+
+# EXAMPLE vendor: one API you call and do not own.
+[[vendor]]
+id = "mollie"
+docs = "https://docs.mollie.com"
+
+  # A surface is one base URL of the vendor's: https, with no trailing `/`.
+  # Only a `sandbox` surface may take a probe that changes something.
+  [[vendor.surface]]
+  id = "sandbox"
+  base = "https://api.mollie.com/v2"
+  environment = "sandbox"
+  # EXAMPLE secret. `secret` is the NAME of a secret, never its value. Kepler
+  # reads it from the environment variable of that name, from the file that
+  # NAME_FILE names, or from the file NAME in the directory KEPLER_SECRETS_DIR
+  # names. In the Action it comes from a repository secret of the same name.
+  auth = { scheme = "bearer", secret = "MOLLIE_TEST_KEY" }
+
+  # The endpoints you use, as method and path template.
+  [[vendor.endpoint]]
+  path = "/payments/{id}"
+  method = "GET"
+  # Fields whose values are watched like an enum: a new value is drift.
+  enum_like = ["status", "method"]
+
+  [[vendor.endpoint]]
+  path = "/payments"
+  method = "GET"
+
+  # A probe is a request Kepler sends itself, on the schedule. It is
+  # read-only (GET, HEAD or OPTIONS) unless it says `mutating = true`, which
+  # only a `sandbox` surface allows.
+  [[vendor.probe]]
+  surface = "sandbox"
+  endpoint = "GET /payments"
+  query = { limit = "5" }
+  every = "1d"
+
+  # Where the vendor announces change: a changelog (a feed, or a region of a
+  # page when `select` is given), its SDK's releases, and its status page.
+  [[vendor.signal]]
+  kind = "changelog"
+  url = "https://docs.mollie.com/changelog"
+  select = "main article"
+
+  [[vendor.signal]]
+  kind = "sdk"
+  registry = "packagist"
+  package = "mollie/mollie-api-php"
+
+  [[vendor.signal]]
+  kind = "status"
+  url = "https://status.mollie.com"
+
+# EXAMPLE consumer: the code of yours that calls the vendor, so a finding
+# names what it breaks. `repo` is owner/name, `path` a glob inside it.
+[[consumer]]
+repo = "your-org/your-app"
+path = "src/payments/**"
+uses = ["mollie:GET /payments/{id}"]
+
+# EXAMPLE import: cassettes your tests already record, by a glob relative to
+# this file, with the vendor each host belongs to.
+[[import]]
+glob = "tests/**/__cassettes__/*.json"
+vendor_by_host = { "api.mollie.com" = "mollie" }

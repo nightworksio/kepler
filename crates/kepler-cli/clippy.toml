@@ -1,10 +1,19 @@
-# Two of the workspace's bans are lifted here, and the row of kepler-cli in
+# Seven of the workspace's bans are lifted here, and the row of kepler-cli in
 # crates/kepler-arch/src/table.rs names them; kepler-arch checks that this
-# file is the workspace's less exactly those two:
+# file is the workspace's less exactly those seven:
 #
 # - `std::env::args_os`: the binary reads its own argv (and `args`, which
 #   panics on an argument that is not Unicode, stays banned);
+# - `std::fs::read_to_string`: `kepler doctor` reads kepler.toml;
+# - `std::fs::create_dir_all`, `std::fs::OpenOptions`, `std::fs::rename` and
+#   `std::fs::remove_file`: `kepler init` writes each of its two files beside
+#   its place and moves it there, removes what it wrote when that fails, and
+#   makes `.github/workflows` where it is missing. What it writes is compiled
+#   into the binary, never a captured byte;
 # - `std::process::Command`: its tests run the binary as a user does.
+#
+# Standard output and error are written with `write_all`, so `print_stdout`
+# and `print_stderr` stay denied: nothing prints by accident.
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true
@@ -24,17 +33,13 @@ disallowed-methods = [
   { path = "std::env::set_current_dir", reason = "the working directory belongs to the binary" },
   { path = "std::env::temp_dir", reason = "the filesystem belongs to the caller" },
   { path = "std::fs::read", reason = "the filesystem belongs to the caller" },
-  { path = "std::fs::read_to_string", reason = "the filesystem belongs to the caller" },
   { path = "std::fs::write", reason = "bytes reach the disk through kepler-store, scrubbed" },
   { path = "std::fs::copy", reason = "bytes reach the disk through kepler-store, scrubbed" },
   { path = "std::fs::create_dir", reason = "the filesystem belongs to the caller" },
-  { path = "std::fs::create_dir_all", reason = "the filesystem belongs to the caller" },
   { path = "std::fs::metadata", reason = "the filesystem belongs to the caller" },
   { path = "std::fs::read_dir", reason = "the filesystem belongs to the caller" },
   { path = "std::fs::remove_dir", reason = "the filesystem belongs to the caller" },
   { path = "std::fs::remove_dir_all", reason = "the filesystem belongs to the caller" },
-  { path = "std::fs::remove_file", reason = "the filesystem belongs to the caller" },
-  { path = "std::fs::rename", reason = "the filesystem belongs to the caller" },
   { path = "std::net::ToSocketAddrs::to_socket_addrs", reason = "names are resolved by an egress adapter" },
   { path = "std::process::exit", reason = "main returns an ExitCode" },
   { path = "std::process::abort", reason = "main returns an ExitCode" },
@@ -46,7 +51,6 @@ disallowed-methods = [
 ]
 disallowed-types = [
   { path = "std::fs::File", reason = "bytes reach the disk through kepler-store, scrubbed" },
-  { path = "std::fs::OpenOptions", reason = "bytes reach the disk through kepler-store, scrubbed" },
   { path = "std::net::TcpListener", reason = "the network is reached through an egress policy" },
   { path = "std::net::TcpStream", reason = "the network is reached through an egress policy" },
   { path = "std::net::UdpSocket", reason = "the network is reached through an egress policy" },

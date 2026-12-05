@@ -147,9 +147,10 @@ jobs:
           persist-credentials: false
       - uses: crate-ci/typos@276087d9a4f06398b3e04825487805e2d7375888 # v1.52.2
 
-  # The workflows and the scripts. actionlint and zizmor are the release
-  # binaries, pinned by version and by SHA-256, so what runs is what was
-  # read. shellcheck is the runner's own.
+  # The workflows and the scripts, and the workflow `kepler init` writes into
+  # a user's repository. actionlint and zizmor are the release binaries,
+  # pinned by version and by SHA-256, so what runs is what was read.
+  # shellcheck is the runner's own.
   workflows:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -170,6 +171,7 @@ jobs:
           sha256sum --check --strict <<<"${ACTIONLINT_SHA256}  ${RUNNER_TEMP}/actionlint.tar.gz"
           tar xzf "${RUNNER_TEMP}/actionlint.tar.gz" -C "${RUNNER_TEMP}" actionlint
           "${RUNNER_TEMP}/actionlint"
+          "${RUNNER_TEMP}/actionlint" crates/kepler-cli/src/init/kepler.yml
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -179,5 +181,5 @@ jobs:
             -o "${RUNNER_TEMP}/zizmor.tar.gz" "$url"
           sha256sum --check --strict <<<"${ZIZMOR_SHA256}  ${RUNNER_TEMP}/zizmor.tar.gz"
           tar xzf "${RUNNER_TEMP}/zizmor.tar.gz" -C "${RUNNER_TEMP}" zizmor
-          "${RUNNER_TEMP}/zizmor" .
+          "${RUNNER_TEMP}/zizmor" . crates/kepler-cli/src/init/kepler.yml
       - run: shellcheck .github/scripts/*.sh

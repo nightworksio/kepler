@@ -120,11 +120,33 @@ pub const COMPONENTS: &[Component] = &[
     host("kepler-act", Layer::Deliver),
     host("kepler-export", Layer::Deliver),
     Component {
-        // The binary reads its own argv, and its tests run it as a user
-        // does, as a process.
-        bans: Bans::Lifts(&["std::env::args_os", "std::process::Command"]),
-        // The one crate that may start a runtime: it is the process, and
-        // every library below it is awaited on what it starts.
+        // The binary is the caller every other crate is handed its I/O by,
+        // so it lifts what it does itself, and no more:
+        // - `std::env::args_os`: it reads its own argv;
+        // - `std::fs::read_to_string`: `kepler doctor` reads kepler.toml;
+        // - `std::fs::create_dir_all`, `std::fs::OpenOptions`,
+        //   `std::fs::rename` and `std::fs::remove_file`: `kepler init`
+        //   writes its two files beside their places and moves each into
+        //   place (removing what it wrote when that fails), and makes
+        //   `.github/workflows` where it is missing. What it writes is text
+        //   compiled into it, never a captured byte, so rule 1 is not at
+        //   stake; captured bytes reach the disk through kepler-store;
+        // - `std::process::Command`: its tests run it as a user does, as a
+        //   process.
+        bans: Bans::Lifts(&[
+            "std::env::args_os",
+            "std::fs::read_to_string",
+            "std::fs::create_dir_all",
+            "std::fs::rename",
+            "std::fs::remove_file",
+            "std::fs::OpenOptions",
+            "std::process::Command",
+        ]),
+        // The one crate that starts a runtime: the doctor's checks are
+        // async, and `lunarlight-egress-reqwest` sends on tokio, so `main`
+        // builds tokio's current-thread runtime (with the I/O and timer
+        // drivers reqwest needs) and blocks on the command. Every library
+        // below it stays runtime-agnostic and is awaited on this one.
         runtime: true,
         ..host("kepler-cli", Layer::Binary)
     },

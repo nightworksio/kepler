@@ -55,10 +55,14 @@ deny:
 typos:
     typos
 
+# `kepler init` writes crates/kepler-cli/src/init/kepler.yml into a user's
+# repository, so it is held to the same checks as Kepler's own workflows.
+
 # The workflows and the scripts, checked without the network.
 workflows:
     actionlint
-    zizmor --offline .
+    actionlint crates/kepler-cli/src/init/kepler.yml
+    zizmor --offline . crates/kepler-cli/src/init/kepler.yml
     shellcheck .github/scripts/*.sh
 
 # Not part of `ci`: it rewrites files. `just test` holds `schemas/` to what

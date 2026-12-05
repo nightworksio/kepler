@@ -13,5 +13,29 @@ publish.workspace = true
 name = "kepler"
 path = "src/main.rs"
 
+[dependencies]
+# `kepler doctor`: the checks, and the real way to reach a surface.
+kepler-config.workspace = true
+# The doctor's report, rendered as text, JSON or GitHub annotations, and the
+# exit code it calls for.
+lunarlight-doctor.workspace = true
+# The secrets the doctor reads: the environment, `NAME_FILE`, and the
+# directory `KEPLER_SECRETS_DIR` names (SPEC 3.9).
+lunarlight-secret.workspace = true
+# The one runtime of the workspace, current-thread, that `main` blocks on
+# (see this crate's row in kepler-arch's table).
+tokio = { workspace = true, features = ["rt"] }
+
+[dev-dependencies]
+# Fakes of the secrets port, the HTTP port and the resolver, so no test of
+# the doctor reads the environment or reaches the network.
+lunarlight-testkit.workspace = true
+# The surface's egress policy, in front of the scripted HTTP.
+lunarlight-egress.workspace = true
+lunarlight-egress-reqwest.workspace = true
+lunarlight-http.workspace = true
+# The JSON report, read back.
+serde_json.workspace = true
+
 [lints]
 workspace = true

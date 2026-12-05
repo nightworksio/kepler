@@ -84,6 +84,12 @@ lunarlight-redact = { git = "https://github.com/nightworksio/lunarlight", rev = 
 lunarlight-secret = { git = "https://github.com/nightworksio/lunarlight", rev = "8c235a2" }
 lunarlight-testkit = { git = "https://github.com/nightworksio/lunarlight", rev = "8c235a2" }
 
+# The runtime the binary blocks on, and only the binary (kepler-arch's table
+# says which crate starts one). Without default features, as Lunarlight takes
+# it: `kepler-cli` adds `rt`, and `lunarlight-egress-reqwest` brings the I/O
+# and timer drivers reqwest needs.
+tokio = { version = "1", default-features = false }
+
 # Reading the dependency graph the way cargo resolves it, for the
 # architecture rules.
 cargo_metadata = "0.23"

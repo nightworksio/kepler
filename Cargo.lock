@@ -667,6 +667,17 @@ version = "0.0.0"
 [[package]]
 name = "kepler-cli"
 version = "0.0.0"
+dependencies = [
+ "kepler-config",
+ "lunarlight-doctor",
+ "lunarlight-egress",
+ "lunarlight-egress-reqwest",
+ "lunarlight-http",
+ "lunarlight-secret",
+ "lunarlight-testkit",
+ "serde_json",
+ "tokio",
+]
 
 [[package]]
 name = "kepler-config"
