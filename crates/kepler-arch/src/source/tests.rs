@@ -87,6 +87,12 @@ fn a_derive_over_a_credential_is_a_leak_unless_it_is_a_secret() {
 }
 
 #[test]
+fn a_field_that_holds_a_secret_name_is_not_a_leak() {
+    let text = "#[derive(Debug, serde::Serialize)]\nenum Auth {\n    Bearer { secret: SecretName },\n    Basic { secret: String },\n}\n";
+    assert_eq!(rules(text), [(4, Rule::Leak)]);
+}
+
+#[test]
 fn a_derive_over_an_enum_variant_with_a_credential_is_a_leak() {
     let text = "#[derive(Debug)]\nenum Auth {\n    Bearer { token: String },\n    None,\n}\n";
     assert_eq!(rules(text), [(3, Rule::Leak)]);

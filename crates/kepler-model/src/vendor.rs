@@ -76,32 +76,28 @@ pub enum Environment {
 /// ways the vendors of SPEC 1.1 take an API key (Mailchimp's basic auth, an
 /// `X-Api-Key` header); nothing else is modelled until a vendor needs it.
 ///
-/// In Rust the secret's name is the field `name`, written `secret`: the
-/// architecture rules refuse a serialised field named like a credential,
-/// and this field holds a [`SecretName`], never a credential.
+/// The field `secret` holds a [`SecretName`], never a credential; the
+/// architecture rules accept a credential-named field of that type.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "scheme", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Auth {
     /// `Authorization: Bearer <secret>`.
     Bearer {
         /// The name of the secret that is the token.
-        #[serde(rename = "secret")]
-        name: SecretName,
+        secret: SecretName,
     },
     /// `Authorization: Basic <secret>`, where the secret is the whole
     /// `user:password` pair, before it is base64-encoded.
     Basic {
         /// The name of the secret that is the `user:password` pair.
-        #[serde(rename = "secret")]
-        name: SecretName,
+        secret: SecretName,
     },
     /// `<header>: <secret>`, e.g. `X-Api-Key`.
     Header {
         /// The header's name.
         header: String,
         /// The name of the secret that is the header's value.
-        #[serde(rename = "secret")]
-        name: SecretName,
+        secret: SecretName,
     },
 }
 
@@ -110,7 +106,9 @@ impl Auth {
     #[must_use]
     pub fn secret_name(&self) -> &SecretName {
         match self {
-            Self::Bearer { name } | Self::Basic { name } | Self::Header { name, .. } => name,
+            Self::Bearer { secret } | Self::Basic { secret } | Self::Header { secret, .. } => {
+                secret
+            }
         }
     }
 }

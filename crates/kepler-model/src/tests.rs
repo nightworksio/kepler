@@ -270,7 +270,7 @@ fn vendor() -> Vendor {
             base: "https://api.mollie.com/v2".to_owned(),
             environment: Environment::Sandbox,
             auth: Some(Auth::Bearer {
-                name: SecretName::new("MOLLIE_TEST_KEY").unwrap(),
+                secret: SecretName::new("MOLLIE_TEST_KEY").unwrap(),
             }),
         }],
         endpoints: vec![WatchedEndpoint {
