@@ -352,14 +352,18 @@ Lunarlight's rules apply here too: no `unsafe`, no `unwrap` in `src`, no
 `#[allow]`, an arch test, nextest, deny, typos, and fuzzing on the inference,
 the diff and the cassette import. Inference and diff get property tests (merge
 laws, diff(a, a) = ∅, and diff is stable under reordering). End-to-end tests run
-the CLI against a fake vendor server built from `lunarlight-testkit`.
+the CLI against a fake vendor server: a local listener that answers from
+`lunarlight-cassette`'s `Replay::repeating()`, with the `lunarlight-testkit`
+fakes for secrets, clock and HTTP in unit tests.
 
 ## 5. Dependencies on Lunarlight
 
 Kepler needs Lunarlight P1 (secret, clock, http, problem), P2.1 (redact) and
-P3 (egress, cassette, doctor, testkit). Until each lands, Kepler uses a path
-dependency on the in-progress Lunarlight branch. The **cassette v1 schema**
-(Lunarlight P3.4) is the one hard blocker for capture/import.
+P3 (egress, cassette, doctor, testkit), all done. Until they are on `origin`,
+Kepler uses path dependencies on `../lunarlight`. The **cassette v1 freeze**
+(Lunarlight P3.8; the format is a draft until then) is the one hard blocker for
+capture/import. The generic pieces Kepler still needs from Lunarlight are
+listed at the top of TODO.md.
 
 ## 6. Decisions taken by default (change them here if wrong)
 
@@ -394,7 +398,8 @@ from (`schemas/ir.schema.json`):
 
 1. **Static extraction, parsed in Rust** (via `lunarlight-facts`, shared
    with Reef). The host parses source code with
-   the fastest native Rust front end per language: **Mago** for PHP, **oxc** for
+   the fastest native Rust front end per language: **`php-rs-parser`** for PHP (Lunarlight
+   ADR-0005), **oxc** for
    TypeScript/JavaScript, **syn** for Rust. It reduces the result to language
    *facts*: route registrations, handlers, type declarations,
    attributes/decorators, validation call sites, returned expressions and thrown
@@ -558,7 +563,7 @@ call site that breaks.
 
 ### 8.7 Decisions for v0.2/v0.3 (from the planning session)
 
-- Rust static extraction + optional runtime dump; Mago, oxc, syn.
+- Rust static extraction + optional runtime dump; `php-rs-parser`, oxc, syn.
 - Everything lives inside Kepler.
 - Formats only, never a docs site.
 - WASM plugins for both extractors and language packs; Rust, TS and Python

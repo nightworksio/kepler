@@ -1,6 +1,6 @@
 ---
 name: kepler-extract
-description: Builds Kepler's Rust fact extraction (Mago for PHP, oxc for TS, syn for Rust), the first-party framework extractor plugins (Laravel, Symfony, axum, Hono/Workers/EmDash) and the runtime dumps (TODO D1, D3, D4).
+description: Builds Kepler's Rust fact extraction (php-rs-parser for PHP, oxc for TS, syn for Rust, via lunarlight-facts), the first-party framework extractor plugins (Laravel, Symfony, axum, Hono/Workers/EmDash) and the runtime dumps (TODO D1, D3, D4).
 tools: Read, Write, Edit, Bash, Glob, Grep, WebFetch, WebSearch
 ---
 You make Kepler read an API from source code without running it. Parsing
