@@ -211,6 +211,10 @@ docs = "https://docs.mollie.com"
   method = "GET"
   enum_like = ["status", "method"]
 
+  [[vendor.endpoint]]
+  path = "/payments"
+  method = "GET"
+
   [[vendor.probe]]
   surface = "sandbox"
   endpoint = "GET /payments"
@@ -249,8 +253,43 @@ feed, or a page region when `select` is given), `sdk` (registry `npm`,
 OpenAPI or AsyncAPI document at `url`). Vendor and surface ids are lowercase
 ASCII letters, digits, `-` and `_`.
 
-`kepler doctor` validates this and every secret it names (via
-`lunarlight-doctor`), then reports in the shared doctor schema.
+What `kepler-config` holds the file to, beyond the example:
+
+- Every key is one of the above, and nothing else is read: an unknown key
+  is an error, never ignored. `[kepler]` and both its keys may be left out
+  (`store = ".kepler"`, `schedule = "0 5 * * *"`); `store` is relative, and
+  `schedule` is five cron fields.
+- A surface's `base` is an https URL with no user, password, query,
+  fragment or trailing `/`. `internal = true` (off by default) marks a
+  surface on Kepler's own network, such as a local Sonarr: its requests may
+  reach internal addresses, and its base may be plain http.
+- A probe names a surface and a declared `[[vendor.endpoint]]` of its own
+  vendor. `params = { id = "…" }` gives a value to each parameter of the
+  endpoint's template, and to no other. `every` is a whole number and a
+  unit (`s`, `m`, `h`, `d`, `w`); without it a probe runs on every run. A
+  probe whose method is not GET, HEAD or OPTIONS needs `mutating = true`,
+  and `mutating = true` needs a `sandbox` surface.
+- A consumer's `repo` is `owner/name`, its `path` a glob relative to the
+  repository that does not leave it, `symbol` optional, and `uses` at least
+  one `vendor:METHOD /path` of a declared vendor. An import's `glob` is
+  relative to the directory `kepler.toml` is in (`..` is allowed), and each
+  `vendor_by_host` entry maps a lowercase host (with a port, where there is
+  one) to a declared vendor.
+- Ids, endpoints, probes, signal sources, consumers and imports are each
+  declared once.
+
+Every error names its code (`ERRORS.md`), its line and column, what it
+means and what to do, and one reading reports every error the file has.
+
+`kepler doctor` runs, in order: `config.valid` (one finding per error),
+`secrets.resolvable` (each secret named, read through `lunarlight-secret`
+and never shown; it fails where a probe needs the secret and warns where
+none does yet), `surfaces.reachable` (one GET to each base, with no
+credential, through the surface's egress policy; a 5xx warns),
+`imports.match` and `consumers.match` (each glob matched on disk; nothing
+matched warns, and a consumer whose repository is not checked out is
+skipped). When the file is not valid, the other four are skipped. It
+reports in the shared doctor schema (`lunarlight-doctor`).
 
 ### 3.4 Capture
 
