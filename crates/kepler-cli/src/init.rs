@@ -13,6 +13,12 @@
 //! `OpenOptions`, `rename`, `remove_file`). Whether a file is in the way is
 //! asked with `std::fs::symlink_metadata`, which no ban covers, so that a
 //! link is in the way too, even one that points nowhere.
+//!
+//! Nothing is written through a link, forced or not: a directory on the way
+//! that is a link is refused, a leftover beside a file (a link included) is
+//! removed, not followed, and the file beside is created only where nothing
+//! is (`create_new`, which follows no link). A link could appear between the
+//! look and the write; for a command run by hand that window is accepted.
 
 use std::fmt;
 use std::io::{self, Write as _};
@@ -86,22 +92,50 @@ pub(crate) fn init(directory: &Path, force: bool) -> Result<Vec<&'static str>, R
     }
     let mut written = Vec::new();
     for (file, text) in FILES {
-        replace(&directory.join(file), text.as_bytes())
-            .map_err(|error| Refused::Io { file, error })?;
+        replace(directory, file, text.as_bytes()).map_err(|error| Refused::Io { file, error })?;
         written.push(file);
     }
     Ok(written)
 }
 
-/// Writes `bytes` to `path` at once: beside it first, then renamed over it.
-fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    if let Some(parent) = path
+/// Writes `bytes` to `file` below `directory` at once: beside it first,
+/// then renamed over it, and never through a link.
+fn replace(directory: &Path, file: &str, bytes: &[u8]) -> io::Result<()> {
+    let path = directory.join(file);
+    if let Some(parent) = Path::new(file)
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
     {
-        std::fs::create_dir_all(parent)?;
+        // Every directory on the way, from the top, looked at before the
+        // next one is made in it: a link would carry the write somewhere
+        // else.
+        let mut below = directory.to_path_buf();
+        for part in parent.components() {
+            below.push(part);
+            match std::fs::symlink_metadata(&below) {
+                Ok(found) if found.file_type().is_symlink() => {
+                    return Err(io::Error::other(format!(
+                        "{} is a link, and init writes nothing through one",
+                        below.display()
+                    )));
+                }
+                Ok(_) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                    std::fs::create_dir_all(&below)?;
+                }
+                Err(error) => return Err(error),
+            }
+        }
     }
-    let beside = beside(path);
+    let beside = beside(&path);
+    // A leftover of an earlier run, or a link put there: removed, which
+    // removes a link itself and not what it points at.
+    match std::fs::symlink_metadata(&beside) {
+        Ok(_) => std::fs::remove_file(&beside)?,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    let path = path.as_path();
     let written = write(&beside, bytes).and_then(|()| std::fs::rename(&beside, path));
     if written.is_err() {
         // What was left beside is of no use; the error that matters is the
@@ -120,10 +154,10 @@ fn beside(path: &Path) -> PathBuf {
 }
 
 fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    // `create_new` refuses a file, or a link, that is already there.
     let mut file = std::fs::OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .open(path)?;
     file.write_all(bytes)?;
     file.sync_all()

@@ -168,6 +168,63 @@ fn init_refuses_to_replace_a_file_and_names_it() {
     );
 }
 
+/// Removes `path` if it is there: a file, or a link (and not what it
+/// points at).
+fn gone(path: &Path) {
+    match std::fs::remove_file(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => panic!("{error}"),
+        _ => {}
+    }
+}
+
+/// A link where `init` writes beside a file is removed, never written
+/// through, so what it points at is untouched.
+#[cfg(unix)]
+#[test]
+fn init_writes_nothing_through_a_link_beside_a_file() {
+    use std::io::Write as _;
+    let directory = empty("init-link-beside");
+    let outside = directory.join("outside.txt");
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&outside)
+        .unwrap()
+        .write_all(b"keep")
+        .unwrap();
+    std::os::unix::fs::symlink(&outside, directory.join("kepler.toml.kepler-init")).unwrap();
+    let output = kepler_in(&directory, &["init"]);
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
+    assert_eq!(read(&directory, "outside.txt"), "keep");
+    assert_eq!(read(&directory, "kepler.toml"), WRITTEN[0].1);
+}
+
+/// A directory on the way that is a link is refused, forced or not, and
+/// nothing lands where it points.
+#[cfg(unix)]
+#[test]
+fn init_refuses_a_directory_that_is_a_link() {
+    let directory = empty("init-link-directory");
+    // A directory of this run's own, so a leftover of an earlier run can
+    // decide nothing (the bans leave a test no way to remove a directory).
+    let elsewhere = directory.join(format!("elsewhere-{}", std::process::id()));
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    gone(&directory.join(".github"));
+    std::os::unix::fs::symlink(&elsewhere, directory.join(".github")).unwrap();
+    let output = kepler_in(&directory, &["init", "--force"]);
+    assert_eq!(output.status.code(), Some(4), "{}", text(&output.stderr));
+    assert!(
+        text(&output.stderr).contains("is a link"),
+        "{}",
+        text(&output.stderr)
+    );
+    assert!(
+        !elsewhere.join("workflows").exists(),
+        "nothing is made where the link points"
+    );
+}
+
 #[test]
 fn init_writes_the_same_bytes_every_time() {
     let directory = empty("init-again");
