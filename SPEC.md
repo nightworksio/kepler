@@ -159,6 +159,18 @@ release is **risky**; an incident is **info**.
 - Ships as a CLI (`kepler`, static musl + macOS builds), a **GitHub Action**
   (composite action running the CLI, the same pattern as Herald's
   `action.yml`), and a container image later.
+- The commands of v0.1: `init` (an example `kepler.toml` and an Action
+  workflow, `.github/workflows/kepler.yml`, neither replaced without
+  `--force`), `doctor [--config <path>] [--format text|json|github]` (3.3),
+  `learn`, `diff`, `record`, `watch`, `report`, `export` and `serve`. A
+  command not built yet says so, naming its TODO package. Each exit code
+  means one thing in every command: 0 done (the doctor found no failure; a
+  warning does not fail), 1 the doctor found a failure, 2 the command line
+  was not understood, 3 `init` found a file in its way and wrote nothing, 4 a
+  file could not be read or written, 5 the command is not built yet.
+- The binary is the only crate that starts an async runtime: tokio's
+  current-thread runtime, which it blocks each command on. Every library is
+  awaited on it.
 - The state store is a directory in a git repository. No server and no
   database. The state can live in the consumer repository itself, or in one
   central "watch" repository that watches many repositories (the default for
@@ -187,7 +199,8 @@ The crates are layered, and a crate names only crates of lower layers:
 `model` ← `shapes`, `config`, `store` ← `capture`, `signals` ← `act`,
 `export` ← `cli`. `kepler-arch` is tooling outside the layers. Its table
 (`crates/kepler-arch/src/table.rs`) is the code form of this paragraph, and
-the two change together.
+the two change together. The table also says which crate starts an async
+runtime: `cli` alone.
 
 ### 3.3 `kepler.toml`
 
@@ -426,7 +439,8 @@ Beatrax, whose consumers point into each repo.
 - The recording proxy binds to 127.0.0.1 only. The CA is per run and deleted
   afterwards, and it never enters a trust store.
 - Secrets reach the tool only through `lunarlight-secret` (env, `_FILE`,
-  secrets dir). In the Action they come from repository secrets.
+  and the secrets directory `KEPLER_SECRETS_DIR` names). In the Action they
+  come from repository secrets.
 
 ---
 

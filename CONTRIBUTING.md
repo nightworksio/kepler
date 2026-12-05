@@ -67,20 +67,21 @@ The last column is what only a later package can test, with that package.
 | 6 | Never a docs site | `kepler-arch` over every file: no page, stylesheet, page template, site generator configuration or GitHub Pages workflow outside test inputs. `deny.toml` bans the crates that build sites or render pages | |
 | 7 | Plugins are sandboxed and deterministic | `deny.toml` bans native plugin loaders, script engines and every WASM host but wasmtime | D2: the sandbox (no fs, net, clock or random), fuel and memory limits, and the same-bytes-out test |
 
-Four more rules of the workspace's shape are held the same way:
+Five more rules of the workspace's shape are held the same way:
 
 | Rule | Held by |
 |------|---------|
 | Every crate is in a layer, and names only crates of lower layers: model ← shapes, config, store ← capture, signals ← act, export ← cli | `kepler-arch`, over `cargo metadata` |
 | Every dependency is declared in `[workspace.dependencies]`, and a crate names it with `workspace = true` | `kepler-arch`, over every manifest |
 | Only a crate the table allows carries a `clippy.toml` of its own, and it is the workspace's file less exactly the bans the table lifts | `kepler-arch`, over every `clippy.toml` |
+| Only the binary starts an async runtime: no other crate names one as a dependency of its own code | `kepler-arch`, over `cargo metadata` |
 | Nothing is publishable | `kepler-arch`, over `cargo metadata` |
 
 A new crate is placed in the table in
 [`crates/kepler-arch/src/table.rs`](crates/kepler-arch/src/table.rs) before
 it builds. That table is the one place that says which layer a crate is in,
-whether it is part of the core, and which of the workspace's bans on ambient
-I/O it lifts.
+whether it is part of the core, which of the workspace's bans on ambient
+I/O it lifts, and whether it starts an async runtime.
 
 ## Commits and pull requests
 

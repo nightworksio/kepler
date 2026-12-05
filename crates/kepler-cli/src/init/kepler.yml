@@ -1,0 +1,44 @@
+# Kepler's scheduled run, written by `kepler init` beside kepler.toml.
+#
+# PLACEHOLDER: until Kepler ships its own Action (TODO S5.3, `action.yml`),
+# the step marked below builds the CLI from source, and the run checks
+# kepler.toml with `kepler doctor`. When the Action ships, replace the two
+# steps after the checkout with `uses: nightworksio/kepler@<full commit SHA>`.
+name: kepler
+
+on:
+  # The `schedule` of kepler.toml's [kepler] table, in UTC: change the two
+  # together.
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+
+# Nothing by default. The job reads the checkout and no more; writing issues
+# and pull requests is granted when Kepler opens them (TODO S5.2).
+permissions: {}
+
+# One run at a time: a run that falls due while another is going waits.
+concurrency:
+  group: kepler
+  cancel-in-progress: false
+
+jobs:
+  kepler:
+    name: kepler
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # PLACEHOLDER until TODO S5.3: builds the CLI from Kepler's repository.
+      - name: Install kepler (placeholder)
+        run: cargo install --locked --git https://github.com/nightworksio/kepler kepler-cli
+      - name: Check kepler.toml
+        env:
+          # EXAMPLE secret: one line for each secret kepler.toml names, each
+          # from the repository secret of the same name.
+          MOLLIE_TEST_KEY: ${{ secrets.MOLLIE_TEST_KEY }}
+        run: kepler doctor --format github

@@ -2,14 +2,15 @@
 //!
 //! [`violations`] names every crate the table does not place, every edge the
 //! layers refuse (SPEC 3.2), every runtime, I/O crate or source of randomness
-//! a core crate reaches (AGENTS.md rules 3 and 4), and every crate cargo
-//! would publish (SPEC 1.5). It reads only a [`Workspace`], so each rule is
+//! a core crate reaches (AGENTS.md rules 3 and 4), every async runtime a
+//! crate other than the binary starts, and every crate cargo would publish
+//! (SPEC 1.5). It reads only a [`Workspace`], so each rule is
 //! tested against a graph built by hand as well as against the real one.
 
 use std::fmt;
 
-use crate::table::{self, Component, FORBIDDEN_IN_CORE, Layer, Role};
-use crate::workspace::Workspace;
+use crate::table::{self, Component, FORBIDDEN_IN_CORE, Layer, RUNTIMES, Role};
+use crate::workspace::{Kind, Workspace};
 
 /// One way the workspace breaks a rule of its dependency graph.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,6 +57,14 @@ pub enum Violation {
         /// The dependencies that lead to it, ending with it.
         chain: Vec<String>,
     },
+    /// A crate whose row does not say it starts a runtime, naming one as a
+    /// dependency of its own code.
+    StartsRuntime {
+        /// The crate.
+        from: String,
+        /// The runtime it names.
+        runtime: String,
+    },
     /// A crate cargo would publish.
     Publishable {
         /// The crate.
@@ -91,6 +100,10 @@ impl fmt::Display for Violation {
                 "{from} is a core crate and reaches {what} through {}; the core has no runtime, no I/O and no randomness, and builds for wasm32 (AGENTS.md rules 3 and 4)",
                 chain.join(" -> ")
             ),
+            Self::StartsRuntime { from, runtime } => write!(
+                f,
+                "{from} depends on {runtime}, an async runtime; only the binary starts one, and a library is awaited on it (name it under [dev-dependencies] if only the tests need it)"
+            ),
             Self::Publishable { name } => write!(
                 f,
                 "{name} could be published; set `publish.workspace = true` (all rights reserved, SPEC 1.5)"
@@ -123,6 +136,21 @@ pub fn violations(workspace: &Workspace) -> Vec<Violation> {
                 .filter_map(|dependency| table::component(&dependency.name))
                 .filter_map(|to| edge(from, to)),
         );
+        if !from.runtime {
+            found.extend(
+                package
+                    .dependencies
+                    .iter()
+                    .filter(|dependency| {
+                        dependency.kind == Kind::Normal
+                            && RUNTIMES.contains(&dependency.name.as_str())
+                    })
+                    .map(|dependency| Violation::StartsRuntime {
+                        from: package.name.clone(),
+                        runtime: dependency.name.clone(),
+                    }),
+            );
+        }
         if from.role == Role::Core {
             found.extend(FORBIDDEN_IN_CORE.iter().filter_map(|(name, what)| {
                 package.reaches.get(*name).map(|chain| Violation::Runtime {

@@ -131,6 +131,33 @@ fn a_host_crate_may_reach_a_runtime() {
 }
 
 #[test]
+fn only_the_binary_may_name_a_runtime() {
+    assert_eq!(
+        violations(&workspace(&package("kepler-cli", &["tokio"]))),
+        Vec::new()
+    );
+    let found = violations(&workspace(&package("kepler-config", &["tokio"])));
+    assert_eq!(
+        found,
+        [Violation::StartsRuntime {
+            from: "kepler-config".to_owned(),
+            runtime: "tokio".to_owned(),
+        }]
+    );
+    assert!(found[0].to_string().contains("only the binary starts one"));
+}
+
+#[test]
+fn a_library_s_tests_may_name_a_runtime() {
+    let mut config = package("kepler-config", &[]);
+    config.dependencies.push(Dependency {
+        name: "tokio".to_owned(),
+        kind: Kind::Dev,
+    });
+    assert_eq!(violations(&workspace(&config)), Vec::new());
+}
+
+#[test]
 fn a_crate_without_a_row_is_named() {
     let mut workspace = workspace(&package("kepler-model", &[]));
     workspace.packages.push(package("kepler-extra", &[]));
