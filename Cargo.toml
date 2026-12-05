@@ -56,6 +56,25 @@ sha2 = { version = "0.11", default-features = false }
 # the Unicode classes of Perl; nothing else is taken.
 regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
 
+# Lunarlight, the components Kepler is built on (ADR-0004, SPEC 5). One
+# pinned revision for every crate, so they always come from the same commit.
+# For local work against a Lunarlight checkout, put a `[patch]` for this URL
+# in an untracked `.cargo/config.toml`; never commit one.
+#
+# `egress-reqwest` brings reqwest 0.12, whose `hyper-util` 0.1.21 pulls a
+# second `base64`. Hold it where Lunarlight's lock does, the first time a
+# crate depends on it: `cargo update -p hyper-util --precise 0.1.20`.
+lunarlight-cassette = { git = "https://github.com/nightworksio/lunarlight", rev = "8c235a2" }
+lunarlight-clock = { git = "https://github.com/nightworksio/lunarlight", rev = "8c235a2" }
+lunarlight-doctor = { git = "https://github.com/nightworksio/lunarlight", rev = "8c235a2", features = ["problem"] }
+lunarlight-egress = { git = "https://github.com/nightworksio/lunarlight", rev = "8c235a2" }
+lunarlight-egress-reqwest = { git = "https://github.com/nightworksio/lunarlight", rev = "8c235a2" }
+lunarlight-http = { git = "https://github.com/nightworksio/lunarlight", rev = "8c235a2" }
+lunarlight-problem = { git = "https://github.com/nightworksio/lunarlight", rev = "8c235a2" }
+lunarlight-redact = { git = "https://github.com/nightworksio/lunarlight", rev = "8c235a2" }
+lunarlight-secret = { git = "https://github.com/nightworksio/lunarlight", rev = "8c235a2" }
+lunarlight-testkit = { git = "https://github.com/nightworksio/lunarlight", rev = "8c235a2" }
+
 # Reading the dependency graph the way cargo resolves it, for the
 # architecture rules.
 cargo_metadata = "0.23"

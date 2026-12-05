@@ -102,3 +102,6 @@ ignore = true
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+# Lunarlight is not published until its 0.1.0; it comes from its repository,
+# pinned by revision in the workspace table.
+allow-git = ["https://github.com/nightworksio/lunarlight"]
