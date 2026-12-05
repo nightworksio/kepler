@@ -61,6 +61,23 @@ workflows:
     zizmor --offline .
     shellcheck .github/scripts/*.sh
 
+# Not part of `ci`: it rewrites files. `just test` holds `schemas/` to what
+# the types generate and fails until this has been run and its result
+# committed. Each file is written beside its place and moved there, so a
+# failed run leaves the old one whole.
+
+# Rewrite schemas/ from the types of kepler-model.
+schemas:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cargo build --quiet --locked -p kepler-model --example schemas
+    names="$(cargo run --quiet --locked -p kepler-model --example schemas < /dev/null)"
+    for name in ${names}; do
+        printf '%s' "${name}" | cargo run --quiet --locked -p kepler-model --example schemas > "schemas/${name}.schema.json.new"
+        mv "schemas/${name}.schema.json.new" "schemas/${name}.schema.json"
+        echo "schemas: schemas/${name}.schema.json"
+    done
+
 # Not part of `ci`: it asks the network.
 
 # Every link in the Markdown.
