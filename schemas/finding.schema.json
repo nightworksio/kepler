@@ -240,7 +240,7 @@
     "Endpoint": {
       "description": "An endpoint: a method, one space and a path template, e.g. `GET /payments/{id}`.",
       "type": "string",
-      "pattern": "^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) /(?:[^\\s?#/\\\\\\x00-\\x1F\\x7F.][^\\s?#/\\\\\\x00-\\x1F\\x7F]*|\\.[^\\s?#/\\\\\\x00-\\x1F\\x7F.][^\\s?#/\\\\\\x00-\\x1F\\x7F]*|\\.\\.[^\\s?#/\\\\\\x00-\\x1F\\x7F]+)?(?:/(?:[^\\s?#/\\\\\\x00-\\x1F\\x7F.][^\\s?#/\\\\\\x00-\\x1F\\x7F]*|\\.[^\\s?#/\\\\\\x00-\\x1F\\x7F.][^\\s?#/\\\\\\x00-\\x1F\\x7F]*|\\.\\.[^\\s?#/\\\\\\x00-\\x1F\\x7F]+)?)*$"
+      "pattern": "^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) /(?:[^\\s?#/\\\\%\\x00-\\x1F\\x7F.][^\\s?#/\\\\%\\x00-\\x1F\\x7F]*|\\.[^\\s?#/\\\\%\\x00-\\x1F\\x7F.][^\\s?#/\\\\%\\x00-\\x1F\\x7F]*|\\.\\.[^\\s?#/\\\\%\\x00-\\x1F\\x7F]+)?(?:/(?:[^\\s?#/\\\\%\\x00-\\x1F\\x7F.][^\\s?#/\\\\%\\x00-\\x1F\\x7F]*|\\.[^\\s?#/\\\\%\\x00-\\x1F\\x7F.][^\\s?#/\\\\%\\x00-\\x1F\\x7F]*|\\.\\.[^\\s?#/\\\\%\\x00-\\x1F\\x7F]+)?)*$"
     },
     "ExchangeRef": {
       "description": "Where one exchange is kept: a request and its response, scrubbed, in a\n`lunarlight-cassette` file in the store.\n\nThe model holds only the reference, never the exchange: reading the\ncassette is the store's, and this crate has no Lunarlight dependency. A\ncassette rotates out of the store after three months (SPEC 3.8), so a\nreference may outlive what it names; it is evidence, never needed to\nread the finding that carries it.",
