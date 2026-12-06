@@ -47,8 +47,8 @@ pub use pointer::{InvalidPointer, JsonPointer};
 pub use run::{Budget, ProbeOutcome, Run, RunError, SourceOutcome};
 pub use severity::Severity;
 pub use shape::{
-    CARDINALITY_CAP, ENUM_MAX_CARDINALITY, ENUM_MIN_SAMPLES, Format, JsonType, Literal, Node,
-    Shape, Stats, TypeCounts, TypeSet,
+    CARDINALITY_CAP, ENUM_MAX_CARDINALITY, ENUM_MIN_SAMPLES, ENUM_VALUES_CAP, Format, JsonType,
+    Literal, Node, PROPERTIES_CAP, Shape, Stats, TypeCounts, TypeSet,
 };
 pub use signal::{Signal, SpecChange, StatusItem};
 pub use vendor::{Auth, Environment, Registry, SignalSource, Surface, Vendor, WatchedEndpoint};

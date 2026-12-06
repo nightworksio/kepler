@@ -39,9 +39,11 @@ Four recipes are not part of the gate. `just schemas` rewrites the JSON
 Schemas under `schemas/` from the types of `kepler-model`; `just test` fails
 while a checked-in schema differs from what the types generate, so a change
 to a stored type runs it and commits the result. `just links` checks every
-link in the Markdown and asks the network. `just fuzz` and `just e2e` say
-what will live there and fail until it does: the fuzz targets arrive with
-TODO S2.1, S3.1 and S3.3, the end-to-end suite with S2.2.
+link in the Markdown and asks the network. `just fuzz` lists the fuzz
+targets of the `fuzz/` workspace, on nightly through cargo-fuzz, and `just
+fuzz <target>` runs one: `infer` today, the cassette import and the diff
+with TODO S2.1 and S3.3. `just e2e` says what will live there and fails
+until it does: the end-to-end suite arrives with S2.2.
 
 Each tool reads its configuration from the repository's root: `clippy.toml`,
 `rustfmt.toml`, `deny.toml`, `typos.toml`, `lychee.toml`, `cliff.toml` and
@@ -61,7 +63,7 @@ The last column is what only a later package can test, with that package.
 |---|------|---------|---------------|
 | 1 | Nothing reaches disk unscrubbed | `kepler-arch` over every `src/`: no type derives `Debug` or `Serialize` over a field named like a credential unless it is a `Secret`. `clippy.toml` bans every file write, and `kepler-arch` refuses a crate's own `clippy.toml` that lifts a ban without its row in the table | S1.3: the store writes only what passed `lunarlight-redact` and the leak gate. S2.1: the second `redact` pass on import |
 | 2 | Probes are read-only | `clippy.toml` bans sockets and name resolution outside an egress adapter, and `kepler-arch` keeps HTTP stacks out of the core | S2.2: a mutating probe to a surface that is not `sandbox`, and a host no surface configures, are both refused, tested end to end |
-| 3 | Deterministic output | `clippy.toml` bans reading the clock outside a clock port, and `kepler-arch` keeps every source of randomness out of the core | S1.3: byte-identical files (sorted keys, stable floats) from the same input. S3.1, S3.3: the merge and diff laws under proptest |
+| 3 | Deterministic output | `clippy.toml` bans reading the clock outside a clock port, and `kepler-arch` keeps every source of randomness out of the core. `kepler-shapes`: the merge laws under proptest, and the same responses in any order and grouping write the same bytes | S1.3: byte-identical files (sorted keys, stable floats) from the same input. S3.3: the diff laws under proptest |
 | 4 | have no runtime and build for wasm32 | `kepler-arch` over `cargo metadata`: no async runtime, HTTP stack, socket, filesystem walker or randomness reachable from the core. The `wasm` job and `just wasm` build it for `wasm32-unknown-unknown` and `wasm32-wasip2` | |
 | 5 | no `unsafe` | The workspace lints (`unsafe_code` forbidden; `unwrap_used`, `expect_used`, `panic`, `todo` denied) and `kepler-arch` over every `src/`: no `#[allow]` or `#[expect]`, no `unwrap(`, `expect(`, `panic!` or `todo!` outside `#[cfg(test)]`, no `unsafe`, every crate on the workspace lints and every root with `#![forbid(unsafe_code)]` | |
 | 6 | Never a docs site | `kepler-arch` over every file: no page, stylesheet, page template, site generator configuration or GitHub Pages workflow outside test inputs. `deny.toml` bans the crates that build sites or render pages | |

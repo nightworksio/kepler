@@ -331,6 +331,79 @@ reports in the shared doctor schema (`lunarlight-doctor`).
   tested with proptest, so the order of observations never changes a shape.
 - No values are stored in shapes, except enum candidates on fields marked
   enum-like, and those go through `redact` first.
+- What the code pins down (`kepler-shapes`, the rules the PHP port of 7.5
+  follows):
+  - **Merge.** Each response becomes a sketch; sketches merge as a
+    commutative monoid (counts add, sets unite), and a sketch is finished into
+    the shape. Merging a sketch with itself doubles every count and changes
+    nothing else; once finished, only `enum_candidate` can differ, from false
+    to true, since doubled samples can reach 20.
+  - **`seen`** is the objects a property's parent was, the items of an array,
+    the entries of a map, or the responses, for the root. A property is
+    `required` when it was present, null or not, in every one of its objects.
+    An empty array adds no `items`.
+  - **Cardinality** counts distinct non-null scalars (`1`, `"1"`, `1.0` and
+    `true` are four). It is merged from a set of 64-bit fingerprints (SHA-256
+    of a type tag and the value) that is dropped once it holds 13, since every
+    union with it then holds 13 too. Fingerprints live only while sketches are
+    merged; a shape stores the count.
+  - **Formats.** Every non-empty string votes for the one format it has, or
+    for none; a node has a format when every vote named the same one. The
+    formats are disjoint and strict: RFC 3339 `date-time` with an offset and
+    `full-date` (real dates), UUID `8-4-4-4-12`, an absolute URI with an
+    authority (or `urn:`, `mailto:`), a dot-atom email at a dotted domain,
+    snowflakes of 17–19 digits up to `i64::MAX`, ISO 4217 codes in capitals,
+    and IBANs whose mod-97 check holds.
+  - **Enum candidates.** Inferred when every non-null value is a string or an
+    integer (not a boolean), at least 20 of them, at most 12 distinct; such a
+    node keeps no values. `enum_like` names a property at any depth; when its
+    value is an array, its items are the enum. Their values (strings and
+    integers) are redacted under their own key, and at most 64 are kept: with
+    more, none is.
+  - **Keys.** A property's name is written into a shape, and a shape is
+    committed, so a key is kept as a name only when it looks like one. The
+    rule reads each key alone. A key is a name when all of these hold:
+    it is 1–64 ASCII characters, the first a letter, `_`, `$` or `@`, the
+    rest letters, digits, `_`, `-` or `.` (so `snake_case`, `camelCase`,
+    `kebab-case`, `x-foo`, `_links`, `$ref`, `@type`, `@odata.nextLink`);
+    it is not id-like (an integer of 1–20 digits, a UUID, a hex digest of
+    16–128, a ULID, a prefixed id such as `tr_WDqYK6vllg`: lowercase
+    prefix, `_`, 8+ characters with a digit, a capital and a small letter,
+    or a date); it has none of the formats above; it is not a hostname
+    (two or more DNS labels whose last is a common TLD, from a fixed list
+    without the TLDs that are also words or field endings, so `user.id`,
+    `created.at` and `host.name` stay names); it is not token-shaped (over
+    16 letters and digits with a digit, and fewer than three characters a
+    word, or capitals over 40% of its letters, or three runs of digits, a
+    run of six capitals, three acronym runs, three small letters straight
+    after digits, or a word of four letters without a vowel; long camelCase
+    names such as `subscriptionCancellationReason` or `oauth2ClientIdV2Enabled`
+    pass, and fewer than 1 in 1000 random base-62 tokens with a digit do);
+    and `redact` leaves it as it is. Every other key is data (an address, a
+    URL, a host, a date, an IBAN, a currency code, a token): its value
+    merges into `additionalProperties` and the key is never written. An
+    object whose keys are all data is a map. A credential's *name*
+    (`password`, `access_token`) is a name; only its value is redacted.
+  - **Maps by behaviour.** Keys spelled as names (usernames, a token of
+    letters alone) are told from names only across samples. When a node is
+    finished, an object with at least 8 names of which more than half are
+    rare (present in at most half its objects) is a map, and is folded into
+    `additionalProperties` as at the cap. The rule reads the merged counts,
+    so it cannot depend on order or grouping, and only ratios, so a sketch
+    merged with itself finishes the same. A map seen once, or whose keys
+    come back every time, cannot be told from a record and keeps its keys;
+    a record with many rarely-present fields (a polymorphic object) may be
+    folded, which S6.2 will tune.
+  - **Property cap.** A node keeps at most 256 named properties. An object
+    with more names than that, counted over all its observations, is
+    folded: every property merges into `additionalProperties`, for good,
+    and its values there are no longer enum-like (they have no name). A
+    node is folded exactly when the union of its names exceeds the cap, so
+    folding does not depend on order or grouping, and the merge laws hold
+    across it (proptested with bodies near and over the cap).
+  - **Media types** are counted without parameters, in lowercase. A
+    rate-limit header is one whose name has `ratelimit` or `rate-limit` in
+    it, or `Retry-After`.
 - Path templating: config first, then inference (a segment is a parameter when
   it varies across ≥ 3 exchanges and matches an id pattern). Each inferred
   template is written to `.kepler/templates.toml` for review.
