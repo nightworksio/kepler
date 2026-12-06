@@ -51,9 +51,10 @@ jiff = { version = "0.2", default-features = false, features = ["std"] }
 # The digest a finding id is cut from (SPEC 3.7). Pure Rust, so it builds for
 # both wasm32 targets, and on 0.11 as Lunarlight is.
 sha2 = { version = "0.11", default-features = false }
-# `kepler.toml`, read with the span of every value, so each error names its
-# line and column. Reading only: Kepler never writes the file back.
-toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
+# TOML: `kepler.toml`, read with the span of every value so each error
+# names its line and column (`kepler-config`, which never writes it back),
+# and `templates.toml` (SPEC 3.5, 3.8), read and written by `kepler-store`.
+toml = { version = "1", default-features = false, features = ["display", "parse", "serde", "std"] }
 # The URLs of `kepler.toml` (a surface's base, a signal's page), checked as
 # the egress policy will read them; on 2 as Lunarlight is.
 url = { version = "2", default-features = false, features = ["std"] }
@@ -64,6 +65,10 @@ glob = "0.3"
 # against the documents the types write. A dev-dependency only. `\s` asks for
 # the Unicode classes of Perl; nothing else is taken.
 regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
+
+# A directory of its own for each test that writes a store, removed after
+# it. A dev-dependency only.
+tempfile = "3"
 
 # Lunarlight, the components Kepler is built on (ADR-0004, SPEC 5). One
 # pinned revision for every crate, so they always come from the same commit.

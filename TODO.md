@@ -46,7 +46,7 @@ Lunarlight lacks, it goes into Lunarlight first (AGENTS.md):
       `deny_unknown_fields`, validation that names the line and the fix (through
       `lunarlight-problem`), and `kepler doctor` checks (secrets resolvable,
       surfaces reachable, globs match) emitting the `lunarlight-doctor` report.
-- [ ] **S1.3 `kepler-store`**: the `.kepler/` layout (SPEC §3.8), atomic
+- [x] **S1.3 `kepler-store`**: the `.kepler/` layout (SPEC §3.8), atomic
       writes, deterministic JSON, finding ids, cursors, cassette rotation.
 - [ ] **S1.4 `kepler-cli`** skeleton: `init` (writes an example config and
       an Action workflow), `doctor`, and stubs for the other commands.

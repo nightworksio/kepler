@@ -107,7 +107,21 @@ pub const COMPONENTS: &[Component] = &[
     // match the import and consumer globs. Neither lifts a ban: both are
     // reached through those crates, never through `std::fs` or `std::net`.
     host("kepler-config", Layer::Foundation),
-    host("kepler-store", Layer::Foundation),
+    Component {
+        // The one crate that writes the disk (SPEC 3.8): a temp file made,
+        // written, flushed and renamed into place, its directories made,
+        // the store listed, and rotated cassettes removed file by file.
+        // `std::fs::write` and `remove_dir_all` stay banned.
+        bans: Bans::Lifts(&[
+            "std::fs::File",
+            "std::fs::create_dir_all",
+            "std::fs::rename",
+            "std::fs::read_dir",
+            "std::fs::remove_file",
+            "std::fs::remove_dir",
+        ]),
+        ..host("kepler-store", Layer::Foundation)
+    },
     host("kepler-capture", Layer::Gather),
     host("kepler-signals", Layer::Gather),
     host("kepler-act", Layer::Deliver),
