@@ -47,7 +47,7 @@ schemars = { version = "1", default-features = false }
 # Instants (a `Sunset` date, a run's start), on 0.2 as Lunarlight is, so a
 # `Timestamp` is one type across both. No time zone database: an instant
 # needs none, and the core builds for wasm32.
-jiff = { version = "0.2", default-features = false, features = ["std"] }
+jiff = { version = "1.0", default-features = false, features = ["std"] }
 # The digest a finding id is cut from (SPEC 3.7). Pure Rust, so it builds for
 # both wasm32 targets, and on 0.11 as Lunarlight is.
 sha2 = { version = "0.11", default-features = false }
